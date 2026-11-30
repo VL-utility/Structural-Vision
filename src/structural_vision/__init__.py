@@ -11,7 +11,11 @@ from .adapters import (
 )
 from .engine import InspectionResult, StructuralVision
 from .models import Observation, ObservationUnit, Provenance, Relationship
-from .quotient import (FiniteObservationSystem, FutureObservationQuotient, minimize_future_observer)
+from .quotient import (
+    FiniteObservationSystem,
+    FutureObservationQuotient,
+    minimize_future_observer,
+)
 from .streaming import LatencyBreakdown, OnlineObserver, StreamRoute, StreamStep
 
 __all__ = [
