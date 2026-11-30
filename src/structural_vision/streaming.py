@@ -100,7 +100,7 @@ class OnlineObserver:
             if not math.isfinite(float(value)) or not 0.0 <= value <= 1.0:
                 raise ValueError(f"{name} must be finite and between 0 and 1")
         if fast_alpha > max_fast_alpha or slow_alpha > max_slow_alpha:
-            raise ValueError("base update rates cannot exceed their configured maxima")
+            raise ValueError("base update rates must be within their configured maxima")
         if not math.isfinite(min_error_scale) or min_error_scale <= 0:
             raise ValueError("min_error_scale must be finite and positive")
         if not (
@@ -290,13 +290,13 @@ class OnlineObserver:
         if state.get("version") != self.STATE_VERSION:
             raise ValueError("unsupported online observer state version")
         if state.get("encoder_id") != self._hasher.encoder_id:
-            raise ValueError("state encoder does not match this observer")
+            raise ValueError("state encoder identity mismatch")
         if state.get("stream_id") != self.stream_id:
-            raise ValueError("state stream_id does not match this observer")
+            raise ValueError("state stream_id mismatch")
         if state.get("dimension") != self.dimension:
-            raise ValueError("state dimension does not match this observer")
+            raise ValueError("state dimension mismatch")
         if state.get("configuration") != self.state_dict()["configuration"]:
-            raise ValueError("state configuration does not match this observer")
+            raise ValueError("state configuration mismatch")
 
         sequence = state.get("sequence")
         stable_steps = state.get("stable_steps")
@@ -325,7 +325,7 @@ class OnlineObserver:
             raise ValueError("residual_scale is invalid")
         if sequence == 0:
             if fast_state is not None or slow_state is not None:
-                raise ValueError("empty state cannot contain latent traces")
+                raise ValueError("empty state requires null latent traces")
         elif fast_state is None or slow_state is None:
             raise ValueError("non-empty state must contain both latent traces")
 
