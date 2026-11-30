@@ -27,7 +27,7 @@ def test_engine_returns_attention_and_serializable_report() -> None:
     observation = TextAdapter().observe("alpha\nbeta\ngamma\ndelta")
     result = StructuralVision(latent_dim=32).inspect(observation, top_k=2)
     report = result.to_dict()
-    assert report["version"] == "0.0.1"
+    assert report["version"] == "0.0.2"
     assert report["latent_field"]["dimension"] == 32
     assert len(report["attention"]["targets"]) == 2
     assert result.summary["unit_count"] == len(observation.units)
