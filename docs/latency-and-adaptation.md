@@ -123,9 +123,9 @@ The online unit receipt measures encoding, prediction, and adaptation. End-to-en
 A large residual identifies disagreement between prediction and observation. The controller resolves it by distinguishing:
 
 - **Epistemic error:** the prediction is wrong under a representation that can express the observation.
-- **Representational failure:** the current basis or state vocabulary cannot encode the new structure.
+- **Representational failure:** the current basis or state vocabulary requires expansion to encode the new structure.
 - **Sensor failure:** evidence is corrupted, missing, delayed, or inconsistent.
-- **Resource failure:** a correct update exists but cannot be computed or communicated within budget.
+- **Resource failure:** a correct update exceeds the available compute or communication budget.
 - **Task mismatch:** the predicted signal is insufficient for the downstream task.
 
 Every refinement should name its failure class, attach witnesses, and specify what evidence would retire the obstruction.
