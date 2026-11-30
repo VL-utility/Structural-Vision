@@ -8,7 +8,6 @@ version = "0.0.1"
 description = "A research scaffold for modality-agnostic structural observation and latent perception."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "UNLICENSED - license not yet selected" }
 authors = [{ name = "VL-utility" }]
 dependencies = []
 
