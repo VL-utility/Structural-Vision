@@ -50,7 +50,9 @@ flowchart TD
     E <--> L[Future structural memory]
 ```
 
-![Structural Vision predictive-observation loop](docs/structural-vision-loop.svg)\n\nThe loop is important: observation is not necessarily a one-time pass. A system may first inspect an object coarsely, identify an uncertain region, acquire a higher-resolution observation of that region, and revise its internal model.
+![Structural Vision predictive-observation loop](docs/structural-vision-loop.svg)
+
+The loop is important: observation is not necessarily a one-time pass. A system may first inspect an object coarsely, identify an uncertain region, acquire a higher-resolution observation of that region, and revise its internal model.
 
 ## Design principles
 
@@ -67,7 +69,7 @@ flowchart TD
 
 ## What exists in v0.0.2
 
-| Capability | v0.0.1 status | Notes |
+| Capability | v0.0.2 status | Notes |
 |---|---|---|
 | Shared observation schema | Implemented | Units, typed features, positions, provenance, relationships |
 | Raw byte observation | Implemented | Windowed byte statistics and histograms |
@@ -79,7 +81,11 @@ flowchart TD
 | Shared latent field | Baseline | Deterministic feature hashing and relational aggregation |
 | Predictive observation | Baseline | Neighbor/global-context centroid prediction |
 | Anomaly signal | Baseline | Latent residual, with explicit unscored cases |
-| Active attention | Baseline | Ranks units for follow-up inspection |\n| Incremental stream observer | Baseline | Predict-before-update with fast and slow traces |\n| Stream latency receipt | Implemented | Encode, prediction, adaptation, and total CPU nanoseconds |\n| Stream state snapshot | Implemented | JSON-safe state with configuration-checked restoration |\n| Exact finite future quotient | Implemented | Replay-checked compression for finite deterministic systems |
+| Active attention | Baseline | Ranks units for follow-up inspection |
+| Incremental stream observer | Baseline | Predict-before-update with fast and slow traces |
+| Stream latency receipt | Implemented | Encode, prediction, adaptation, and total CPU nanoseconds |
+| Stream state snapshot | Implemented | JSON-safe state with configuration-checked restoration |
+| Exact finite future quotient | Implemented | Replay-checked compression for finite deterministic systems |
 | General semantic classification | Not implemented | Requires task-specific data and evaluation |
 | Learned universal encoder | Not implemented | Research objective, not a current claim |
 | PDF semantic extraction | Not implemented | PDF bytes can still be inspected as bytes |
@@ -192,7 +198,9 @@ The observer does not need to rebuild the entire source graph for every unit. Af
 from structural_vision import OnlineObserver, observe_payload
 
 # A source adapter produces an Observation; its units can be fed incrementally.
-observation = observe_payload(b"alpha\\nbeta\\ngamma", source="stream.txt")
+observation = observe_payload(b"alpha\
+beta\
+gamma", source="stream.txt")
 observer = OnlineObserver(dimension=64, stream_id="demo")
 
 for unit in observation.units:
