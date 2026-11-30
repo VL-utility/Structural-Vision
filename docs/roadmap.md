@@ -31,7 +31,7 @@ Milestones close through reproducible tests and recorded results, not code prese
 - [ ] Standardize coarse-to-fine parent/child semantics across modalities
 - [ ] Add query interfaces for regions, byte ranges, DOM subtrees, and cell neighborhoods
 - [ ] Implement an observation controller with explicit latency and compute budgets
-- [ ] Measure whether targeted inspection reduces work without losing recall
+- [ ] Measure work reduction while preserving recall
 
 ## M3 — mathematical predictive compression
 
@@ -43,17 +43,17 @@ Milestones close through reproducible tests and recorded results, not code prese
 
 ## M4 — learned latent observation
 
-- [ ] Add pluggable learned encoders without changing the observation contract
+- [ ] Add pluggable learned encoders behind the stable observation contract
 - [ ] Implement masked latent prediction experiments
 - [ ] Compare reconstruction objectives with latent prediction objectives
-- [ ] Test cross-modal transfer without losing provenance
+- [ ] Test cross-modal transfer with provenance preserved end to end
 - [ ] Track representation collapse and modality leakage
 
 ## M5 — adaptive representation
 
 - [ ] Separate epistemic error from representational failure
 - [ ] Explore expandable latent dimensions and basis selection
-- [ ] Test local re-encoding when the current basis cannot express an observed relation
+- [ ] Test local re-encoding when an observed relation requires basis expansion
 - [ ] Require measured gains over fixed-capacity baselines
 
 ## M6 — structural memory
