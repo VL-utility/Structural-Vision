@@ -25,7 +25,7 @@ def observe_payload(
 ) -> Observation:
     """Observe bytes using an explicit adapter or conservative format detection.
 
-    This function never fetches a URL or executes content. The caller supplies bytes.
+    Adapter selection operates on caller-supplied bytes, a modality hint, and source metadata.
     """
     selected = modality.lower()
     suffix = Path(source).suffix.lower()
