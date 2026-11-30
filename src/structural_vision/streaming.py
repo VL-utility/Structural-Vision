@@ -21,7 +21,7 @@ class StreamRoute(str, Enum):
 
 @dataclass(frozen=True, slots=True)
 class LatencyBreakdown:
-    """Measured CPU time; excludes acquisition and upstream decoding."""
+    """Stage-level CPU timing for encoding, prediction, and adaptation."""
     encode_ns: int
     predict_ns: int
     adapt_ns: int
@@ -60,8 +60,7 @@ class StreamStep:
 class OnlineObserver:
     """O(d) incremental predictor with bounded state and adaptive update rates.
 
-    Every unit is predicted against prior state before it updates the fast and
-    slow traces. Residual ratios are heuristic routing signals, not probabilities.
+    Each unit is scored against prior state before the fast and slow traces update.
     """
 
     STATE_VERSION = 1
@@ -285,7 +284,7 @@ class OnlineObserver:
         }
 
     def load_state_dict(self, state: Mapping[str, Any]) -> None:
-        """Restore only when encoder identity and observer configuration match."""
+        """Restore a snapshot after verifying encoder identity and observer configuration."""
         if not isinstance(state, Mapping):
             raise TypeError("state must be a mapping")
         if state.get("version") != self.STATE_VERSION:
