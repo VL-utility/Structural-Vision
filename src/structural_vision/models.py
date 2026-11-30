@@ -30,7 +30,7 @@ class Provenance:
 
     def __post_init__(self) -> None:
         if not self.source:
-            raise ValueError("provenance source must not be empty")
+            raise ValueError("provenance source must be non-empty")
         if self.byte_start is not None and self.byte_start < 0:
             raise ValueError("byte_start must be non-negative")
         if self.byte_end is not None and self.byte_end < 0:
@@ -57,11 +57,11 @@ class ObservationUnit:
 
     def __post_init__(self) -> None:
         if not self.id:
-            raise ValueError("observation unit id must not be empty")
+            raise ValueError("observation unit id must be non-empty")
         if not self.modality:
-            raise ValueError("observation unit modality must not be empty")
+            raise ValueError("observation unit modality must be non-empty")
         if not self.kind:
-            raise ValueError("observation unit kind must not be empty")
+            raise ValueError("observation unit kind must be non-empty")
         object.__setattr__(self, "features", _numeric_mapping("features", self.features))
         object.__setattr__(self, "position", _numeric_mapping("position", self.position))
         object.__setattr__(self, "metadata", dict(self.metadata))
@@ -78,9 +78,9 @@ class Relationship:
 
     def __post_init__(self) -> None:
         if not self.source_id or not self.target_id:
-            raise ValueError("relationship endpoints must not be empty")
+            raise ValueError("relationship endpoints must be non-empty")
         if not self.kind:
-            raise ValueError("relationship kind must not be empty")
+            raise ValueError("relationship kind must be non-empty")
         if not math.isfinite(float(self.weight)) or self.weight <= 0:
             raise ValueError("relationship weight must be finite and positive")
         object.__setattr__(self, "weight", float(self.weight))
@@ -98,9 +98,9 @@ class Observation:
 
     def __post_init__(self) -> None:
         if not self.source_id:
-            raise ValueError("source_id must not be empty")
+            raise ValueError("source_id must be non-empty")
         if not self.modality:
-            raise ValueError("observation modality must not be empty")
+            raise ValueError("observation modality must be non-empty")
         units = tuple(self.units)
         relationships = tuple(self.relationships)
         ids = [unit.id for unit in units]
