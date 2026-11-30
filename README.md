@@ -6,7 +6,7 @@
 
 Structural Vision explores a general-purpose observer for web pages, images, spreadsheets, documents, structured data, and raw byte streams. Its purpose is not to render every input as a picture or force every source through one native format. It is to identify useful structure, preserve relationships and provenance, form an internal representation, predict what structure should be present, and direct further attention toward uncertainty or deviation.
 
-This repository begins with a deliberately modest, testable foundation. It does **not** claim to contain a trained universal perception model. Version **0.0.1** implements a common observation contract, several deterministic adapters, a hashed latent baseline, relational message passing, contextual prediction, anomaly signals, and an active-inspection ranking. These components give us a working object to measure, challenge, and improve.
+This repository begins with a deliberately modest, testable foundation. It does **not** claim to contain a trained universal perception model. Version **0.0.2** adds a predict-before-update streaming observer with fast and slow traces, per-step latency receipts, restorable state, and an exact finite future-observation quotient. The deterministic batch baseline remains available for whole-source and relational analysis. These components give us a working object to measure, challenge, and improve.
 
 ---
 
@@ -50,7 +50,7 @@ flowchart TD
     E <--> L[Future structural memory]
 ```
 
-The loop is important: observation is not necessarily a one-time pass. A system may first inspect an object coarsely, identify an uncertain region, acquire a higher-resolution observation of that region, and revise its internal model.
+![Structural Vision predictive-observation loop](docs/structural-vision-loop.svg)\n\nThe loop is important: observation is not necessarily a one-time pass. A system may first inspect an object coarsely, identify an uncertain region, acquire a higher-resolution observation of that region, and revise its internal model.
 
 ## Design principles
 
@@ -65,7 +65,7 @@ The loop is important: observation is not necessarily a one-time pass. A system 
 9. **Do not discard the source.** Latent compression must not sever the link to the original evidence.
 10. **Build through falsifiable experiments.** Each architectural claim should lead to an experiment, a metric, and a test.
 
-## What exists in v0.0.1
+## What exists in v0.0.2
 
 | Capability | v0.0.1 status | Notes |
 |---|---|---|
@@ -79,7 +79,7 @@ The loop is important: observation is not necessarily a one-time pass. A system 
 | Shared latent field | Baseline | Deterministic feature hashing and relational aggregation |
 | Predictive observation | Baseline | Neighbor/global-context centroid prediction |
 | Anomaly signal | Baseline | Latent residual, with explicit unscored cases |
-| Active attention | Baseline | Ranks units for follow-up inspection |
+| Active attention | Baseline | Ranks units for follow-up inspection |\n| Incremental stream observer | Baseline | Predict-before-update with fast and slow traces |\n| Stream latency receipt | Implemented | Encode, prediction, adaptation, and total CPU nanoseconds |\n| Stream state snapshot | Implemented | JSON-safe state with configuration-checked restoration |\n| Exact finite future quotient | Implemented | Replay-checked compression for finite deterministic systems |
 | General semantic classification | Not implemented | Requires task-specific data and evaluation |
 | Learned universal encoder | Not implemented | Research objective, not a current claim |
 | PDF semantic extraction | Not implemented | PDF bytes can still be inspected as bytes |
@@ -88,7 +88,7 @@ The loop is important: observation is not necessarily a one-time pass. A system 
 
 ### What the baseline means
 
-The v0.0.1 latent projector uses deterministic feature hashing. It is intentionally simple, dependency-light, reproducible, and useful as a control. It is **not** a learned embedding model and does not establish that unrelated modalities have acquired semantically aligned representations.
+The latent projector uses deterministic feature hashing. It is intentionally simple, dependency-light, reproducible, and useful as a control. It is **not** a learned embedding model and does not establish that unrelated modalities have acquired semantically aligned representations.
 
 The predictor estimates a unit's latent representation from its relational neighborhood, falling back to other units in the observation when necessary. Its residual is a heuristic structural surprise score. It is not a calibrated probability, a semantic judgment, or a security verdict.
 
@@ -176,6 +176,37 @@ The contract is intentionally small. An adapter can retain modality-specific inf
 
 See [docs/architecture.md](docs/architecture.md) for the data model and processing stages.
 
+## Continuous prediction and adaptation
+
+The online observer treats each new unit as an event in a continuing process:
+
+1. Predict the unit from the prior fast and slow traces.
+2. Measure its residual against that prediction.
+3. Route routine observations cheaply and direct unusual observations toward closer inspection.
+4. Adapt the fast trace quickly and the slow trace cautiously.
+5. Continue from the updated state.
+
+The observer does not need to rebuild the entire source graph for every unit. After feature projection, its prediction and correction path is O(d) in latent dimension and keeps constant-size state per stream. Timing receipts currently cover encoding, prediction, and adaptation—not acquisition or document decoding.
+
+```python
+from structural_vision import OnlineObserver, observe_payload
+
+# A source adapter produces an Observation; its units can be fed incrementally.
+observation = observe_payload(b"alpha\\nbeta\\ngamma", source="stream.txt")
+observer = OnlineObserver(dimension=64, stream_id="demo")
+
+for unit in observation.units:
+    step = observer.observe(unit)
+    print(step.route, step.residual, step.latency.total_ns)
+
+# Explicitly persist the online state in your own storage layer.
+snapshot = observer.state_dict()
+```
+
+The word *settled* refers only to a configurable run of low residual ratios. It does not mean semantic understanding has been proven. See [Latency, prediction, and adaptation](docs/latency-and-adaptation.md).
+
+The exact quotient module addresses a different case: when a task has a finite, total, deterministic state/action contract, states can be merged only if their entire future observable behaviour agrees. This exact compression must not be confused with approximate latent-vector similarity.
+
 ## Research questions
 
 The repository is organized around open questions, not assumptions that have already been proven:
@@ -218,7 +249,7 @@ docs/             Architecture, limitations, and roadmap
 - The initial table adapter supports delimited text, not the full Excel workbook format or formula recalculation.
 - The image adapter currently measures grayscale patch statistics; it does not perform object recognition or semantic image understanding.
 
-See [docs/limitations.md](docs/limitations.md).
+See [docs/limitations.md](docs/limitations.md) and [docs/latency-and-adaptation.md](docs/latency-and-adaptation.md).
 
 ## Development philosophy
 
