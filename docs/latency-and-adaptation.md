@@ -1,6 +1,6 @@
 # Latency, prediction, and adaptation
 
-This research axis starts from a practical requirement: an observer should not rebuild its understanding from scratch for every new unit. It should predict from its current state, compare incoming evidence with that prediction, and correct only what the evidence requires.
+This research axis starts from a practical requirement: the observer maintains a persistent internal state, predicts the next structural observation, compares incoming evidence, and applies a targeted correction.
 
 ## 1. Operational hypothesis
 
@@ -32,11 +32,11 @@ updated observer state
        +---------------------> next prediction
 \`\`\`
 
-The online path predicts **before** updating. A unit therefore cannot make itself appear unsurprising by being incorporated before its own prediction is scored.
+The online path predicts **before** updating, so each unit is scored against the state that existed before its evidence was incorporated.
 
 ## 2. Implemented online baseline (v0.0.2)
 
-\`OnlineObserver\` consumes one \`ObservationUnit\` at a time. It shares the deterministic feature hasher with the batch latent-field baseline, but it does not rebuild the source graph on each event.
+\`OnlineObserver\` consumes one \`ObservationUnit\` at a time and shares the deterministic feature hasher with the batch latent-field builder. Each event updates the fixed-size stream state.
 
 It maintains a **fast trace**, a **slow trace**, an exponentially weighted RMS of prior residuals, and a count of consecutive low-surprise observations.
 
@@ -62,9 +62,9 @@ where \(s\) is the prior residual RMS and \(\epsilon\) is a positive floor. \`RO
 
 A bounded novelty factor increases the fast and slow update rates. The fast trace responds quickly; the slow trace changes more conservatively. This forms a two-timescale adaptive controller.
 
-After feature hashing, prediction and correction use O(d) arithmetic and constant-size state. Feature projection is O(k) in the number of numeric feature keys. Memory is O(d) per active stream; the online observer does not retain an unbounded event history.
+After feature hashing, prediction and correction use O(d) arithmetic and constant-size state. Feature projection is O(k) in the number of numeric feature keys. Memory remains O(d) per active stream.
 
-Each step reports encode, prediction, adaptation, and total CPU nanoseconds. These measurements exclude acquisition, decompression, HTML parsing, image decoding, queuing, and downstream actions. Wall-clock results are host-dependent and must be measured under intended load.
+Each step reports encoding, prediction, adaptation, and total observer CPU nanoseconds. End-to-end latency adds acquisition, decompression, HTML parsing, image decoding, queuing, and downstream actions. Wall-clock results are host-dependent and should be measured under intended load.
 
 ## 3. Settlement signal
 
@@ -76,7 +76,7 @@ A stream step carries a \`settled\` flag after the configured minimum observatio
 
 ### 4.1 Future-observation quotients
 
-[\`adaptive.py\`](https://github.com/VL-utility/VL-Buildout/blob/main/src/vl_observer/adaptive.py) minimizes finite deterministic systems under equivalence of all future observations. Two internal states may be merged only when their current observations agree and every action preserves the same quotient class.
+[\`adaptive.py\`](https://github.com/VL-utility/VL-Buildout/blob/main/src/vl_observer/adaptive.py) minimizes finite deterministic systems under equivalence of all future observations. Two internal states share a quotient class precisely when their current observations agree and every action preserves the same quotient class.
 
 The quotient's contract is explicit: a finite state set, a total deterministic transition for every action, and hashable observations. The implementation in \`structural_vision.quotient\` is exact and replay-verified over that declared system. Continuous latent vectors use a separate approximate geometry.
 
@@ -114,7 +114,7 @@ The current online implementation uses residual-driven routing. Spectral routing
 
 The complete path should account for acquisition, decode, observation, encoding, prediction, correction, decision, verification, and commit.
 
-Measure at least median, p95, and p99 under cold and warm conditions. Report work per unit, memory per stream, queueing delay, and missed deadlines. Do not compare stage-only timing with end-to-end timing.
+Measure at least median, p95, and p99 under cold and warm conditions. Report work per unit, memory per stream, queueing delay, and missed deadlines. Keep stage-level and end-to-end timing in separate reports.
 
 The online unit receipt measures encoding, prediction, and adaptation. End-to-end instrumentation adds acquisition, decoding, observation construction, decision, verification, and commit.
 
@@ -137,7 +137,7 @@ Every refinement should name its failure class, attach witnesses, and specify wh
 3. Compare fixed-rate, two-timescale, and residual-adaptive update policies.
 4. Measure detection delay and false inspection rate under controlled regime shifts.
 5. Compare exact quotient size with predictive realization rank on finite-state benchmarks.
-6. Add counterexample-driven basis expansion and test that it fixes the witness without regressing prior contracts.
+6. Add counterexample-driven basis expansion and test that it fixes the witness while preserving prior contracts.
 7. Connect stream snapshots to content-addressed structural memory and deterministic replay.
 
 Every experiment should retain its input seed, observer configuration, software revision, outputs, latency receipts, and replay status.
@@ -147,5 +147,5 @@ Every experiment should retain its input seed, observer configuration, software 
 
 - [Hybrid predictive coding: Inferring, fast and slow](https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1011280) explores the relationship between iterative prediction-error minimization and rapid perception, motivating explicit fast and slow pathways in the engineering design.
 - [Rethinking Predictive Processing](https://pubmed.ncbi.nlm.nih.gov/41990389/) (Furutachi and Hofer, 2026) reviews recent circuit-level evidence and open questions in predictive processing.
-- [I-JEPA](https://arxiv.org/abs/2301.08243) demonstrates masked prediction of target representations from context representations rather than pixel reconstruction.
+- [I-JEPA](https://arxiv.org/abs/2301.08243) demonstrates masked prediction of target representations from context representations in latent space.
 - [VJEPA: Variational Joint-Embedding Predictive Architectures as Probabilistic World Models](https://proceedings.mlr.press/v306/huang26ba.html) extends latent prediction with probabilistic future-state estimates, directly relevant to uncertainty-aware prediction.
