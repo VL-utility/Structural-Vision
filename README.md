@@ -123,6 +123,14 @@ pytest
 
 The core package has no mandatory third-party runtime dependencies.
 
+Compare the batch and incremental paths with a synthetic workload:
+
+```bash
+python benchmarks/bench_stream.py --units 512 --repeats 5
+```
+
+This is an informational microbenchmark, not a CI performance assertion. Run it on the same host and interpreter when comparing revisions.
+
 ## First observation
 
 Inspect a local file from the command line:
@@ -243,7 +251,8 @@ src/structural_vision/
   cli.py         Local-file inspection interface
 tests/            Contract, adapter, and engine tests
 examples/         Small reproducible examples
-docs/             Architecture, limitations, and roadmap
+benchmarks/       Informational batch-versus-stream benchmark
+docs/             Architecture, limitations, roadmap, research notes, and SVG
 .github/workflows/ Continuous integration
 ```
 
