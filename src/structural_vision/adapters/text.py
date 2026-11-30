@@ -18,8 +18,6 @@ class TextAdapter:
         encoded = text.encode("utf-8", errors="replace")
         observed = text[: self.max_chars]
         lines = observed.splitlines()[: self.max_lines]
-        if not lines and observed == "":
-            lines = [""]
         source_id = source_fingerprint(source, encoded[: self.max_chars * 4])
 
         root_id = "document:root"
