@@ -236,9 +236,11 @@ src/structural_vision/
   models.py       Observation, unit, relationship, and result contracts
   latent.py       Deterministic latent-field baseline
   prediction.py  Contextual prediction and residuals
+  streaming.py   Incremental predict-before-update observer
+  quotient.py    Exact finite future-observation quotient
   attention.py   Active-inspection prioritization
-  engine.py       End-to-end observer
-  cli.py          Local-file inspection interface
+  engine.py      End-to-end batch observer
+  cli.py         Local-file inspection interface
 tests/            Contract, adapter, and engine tests
 examples/         Small reproducible examples
 docs/             Architecture, limitations, and roadmap
