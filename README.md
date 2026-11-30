@@ -52,7 +52,7 @@ flowchart TD
 
 ![Structural Vision predictive-observation loop](docs/structural-vision-loop.svg)
 
-The loop is important: observation is not necessarily a one-time pass. A system may first inspect an object coarsely, identify an uncertain region, acquire a higher-resolution observation of that region, and revise its internal model.
+Observation is a continuing loop. A system may inspect an object coarsely, identify an uncertain region, acquire a higher-resolution observation of that region, and revise its internal model.
 
 ## Design principles
 
@@ -61,7 +61,7 @@ The loop is important: observation is not necessarily a one-time pass. A system 
 3. **Preserve provenance.** Every unit should remain traceable to a source and, where possible, an offset, path, region, or coordinate.
 4. **Preserve relationships.** Hierarchy, adjacency, containment, sequence, and dependencies are first-class data.
 5. **Use multiple resolutions.** Local detail and global structure should be available at independently chosen levels of attention.
-6. **Separate evidence from inference.** Observed features, latent vectors, predictions, residuals, and attention priorities must not be conflated.
+6. **Separate evidence from inference.** Keep observed features, latent vectors, predictions, residuals, and attention priorities as distinct evidence layers.
 7. **Make uncertainty actionable.** Use prediction error to prioritize further inspection and gather discriminating evidence.
 8. **Keep a deterministic reference.** Evaluate learned models against simple, reproducible controls.
 9. **Preserve source linkage.** Every compression stage retains a path back to the original evidence.
@@ -178,7 +178,7 @@ An `Observation` contains:
 - **Position** — modality-neutral coordinates such as normalized x/y, depth, row/column, order, or byte offset.
 - **Provenance** — source identity and an optional locator or byte range.
 - **Relationship** — a directed, typed edge between two units.
-- **Metadata** — bounded descriptive context that is not treated as a learned feature by default.
+- **Metadata** — bounded descriptive context kept separate from numeric feature projection.
 
 The contract is intentionally small. An adapter can retain modality-specific information in metadata while exposing comparable numeric evidence through features and positions.
 
