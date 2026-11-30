@@ -23,19 +23,19 @@ The \`OnlineObserver\` is a second execution path for sequences of already extra
 6. Update both traces and the residual scale.
 7. Return a latency receipt and a JSON-safe state snapshot.
 
-The online path is O(d) after unit feature extraction, where d is the latent dimension. The batch path remains available for relational structure and whole-source analysis. They are complementary, not substitutes.
+The online path is O(d) after unit feature extraction, where d is the latent dimension. The batch path provides whole-source relational analysis; the online path provides low-latency sequential prediction. Together they cover source-level structure and event-level adaptation.
 
 ## Exact finite quotient path
 
 \`FiniteObservationSystem\` is an optional symbolic contract with a finite state set, finite action set, total deterministic transition function, and hashable observation labels. Partition refinement merges two states only if their current observations and every action's successor classes agree. The generated quotient is replay-verified.
 
-This exact path must not be confused with approximate similarity in a continuous latent field. It supplies a certified reducer when a source/task really does have the finite deterministic contract.
+The quotient supplies a certified reducer for sources and tasks that satisfy this finite deterministic contract. Continuous latent similarity is a separate representation with its own evaluation criteria.
 
 ## Data and evidence boundaries
 
-- Source inputs remain authoritative; latent vectors do not replace source evidence.
-- Every unit retains provenance.
-- Anomaly and route scores are heuristics unless independently calibrated.
-- The online timing receipt covers internal encode/predict/adapt stages only.
-- Network acquisition and external action are outside the core package.
-- No adapter executes HTML or follows links.
+- Source inputs remain authoritative, and every latent unit retains a provenance path to its source.
+- Every unit retains its locator, position, and typed relationships.
+- Anomaly and route scores are exposed as heuristic signals for inspection prioritization.
+- Online timing receipts report encode, predict, adapt, and total observer CPU time.
+- Network acquisition and external actions are controlled by the calling application.
+- HTML adapters parse markup as inert data; link and resource handling remains caller-controlled.
