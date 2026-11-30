@@ -6,8 +6,6 @@
 
 Structural Vision explores a general-purpose observer for web pages, images, spreadsheets, documents, structured data, and raw byte streams. Its purpose is not to render every input as a picture or force every source through one native format. It is to identify useful structure, preserve relationships and provenance, form an internal representation, predict what structure should be present, and direct further attention toward uncertainty or deviation.
 
-This repository begins with a deliberately modest, testable foundation. It does **not** claim to contain a trained universal perception model. Version **0.0.1** implements a common observation contract, several deterministic adapters, a hashed latent baseline, relational message passing, contextual prediction, anomaly signals, and an active-inspection ranking. These components give us a working object to measure, challenge, and improve.
-
 ---
 
 ## The central idea
@@ -178,7 +176,7 @@ See [docs/architecture.md](docs/architecture.md) for the data model and processi
 
 ## Research questions
 
-The repository is organized around open questions, not assumptions that have already been proven:
+The repository is organized around open questions:
 
 1. **Latent geometry:** Can a shared latent field organize observations by discovered relationships rather than source-native coordinates?
 2. **Cross-modal structure:** Which features and relationships are genuinely reusable across modalities, and which require modality-specific encoders?
@@ -189,7 +187,6 @@ The repository is organized around open questions, not assumptions that have alr
 7. **Memory:** Which discovered structures should persist, how should they be versioned, and how can they be reconstructed and verified?
 8. **Evaluation:** What tests demonstrate transfer across sources without confusing format detection, feature engineering, and genuine generalization?
 
-A key research risk is that a single common vector space can erase meaningful differences. The architecture therefore retains modality, provenance, explicit relationships, and adapter-specific evidence alongside latent vectors.
 
 ## Repository map
 
@@ -208,55 +205,8 @@ docs/             Architecture, limitations, and roadmap
 .github/workflows/ Continuous integration
 ```
 
-## Safety, scope, and data handling
 
-- The core does not fetch URLs, execute scripts, open network connections, or follow embedded links.
-- HTML is parsed as supplied data; scripts and markup are not executed.
-- File input limits and adapter limits should be set deliberately for untrusted or very large inputs.
-- Features and latent vectors may reveal information about source content. Treat generated reports as derived data, not automatically anonymous data.
-- Anomaly scores are exploratory signals only. Do not use this baseline for security, medical, legal, financial, or other high-stakes decisions.
-- The initial table adapter supports delimited text, not the full Excel workbook format or formula recalculation.
-- The image adapter currently measures grayscale patch statistics; it does not perform object recognition or semantic image understanding.
 
-See [docs/limitations.md](docs/limitations.md).
-
-## Development philosophy
-
-The implementation should evolve through small, reviewable steps:
-
-- Prefer explicit contracts over implicit conventions.
-- Keep core interfaces dependency-light.
-- Add a failing test before fixing a discovered defect.
-- Record assumptions and experimental baselines.
-- Preserve reproducibility and source provenance.
-- Do not call a heuristic a model capability without evidence.
-- Compare each learned component against the deterministic baseline.
-- Let evidence change the architecture.
-
-## Roadmap
-
-The initial milestones are tracked in [docs/roadmap.md](docs/roadmap.md). The near-term sequence is:
-
-1. Validate and harden the common observation contract.
-2. Improve multi-scale and hierarchical observation for each adapter.
-3. Add an explicit query/read interface for selective re-observation.
-4. Establish cross-modal and within-modal evaluation datasets.
-5. Compare deterministic hashing against learned encoders and Perceiver-style latent bottlenecks.
-6. Add JEPA-inspired latent prediction experiments.
-7. Investigate adaptive latent capacity, structural basis expansion, and memory integration.
-
-## Research references
-
-These works inform parts of the design; they are precedents, not evidence that this repository has reproduced their results.
-
-- Jaegle et al., [Perceiver: General Perception with Iterative Attention](https://arxiv.org/abs/2103.03206), 2021.
-- Jaegle et al., [Perceiver IO: A General Architecture for Structured Inputs & Outputs](https://arxiv.org/abs/2107.14795), 2021.
-- Assran et al., [Self-Supervised Learning from Images with a Joint-Embedding Predictive Architecture (I-JEPA)](https://arxiv.org/abs/2301.08243), 2023.
-- Bardes et al., [Revisiting Feature Prediction for Learning Visual Representations from Video (V-JEPA)](https://arxiv.org/abs/2404.08471), 2024.
-- Dosovitskiy et al., [An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale](https://arxiv.org/abs/2010.11929), 2020.
-- Xue et al., [ByT5: Towards a token-free future with pre-trained byte-to-byte models](https://arxiv.org/abs/2105.13626), 2021.
-
----
 
 **Status:** early research scaffold · **Version:** 0.0.1 · **License:** not yet selected
 
