@@ -198,9 +198,7 @@ The observer does not need to rebuild the entire source graph for every unit. Af
 from structural_vision import OnlineObserver, observe_payload
 
 # A source adapter produces an Observation; its units can be fed incrementally.
-observation = observe_payload(b"alpha\
-beta\
-gamma", source="stream.txt")
+observation = observe_payload(b"alpha\nbeta\ngamma", source="stream.txt")
 observer = OnlineObserver(dimension=64, stream_id="demo")
 
 for unit in observation.units:
