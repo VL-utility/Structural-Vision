@@ -21,7 +21,7 @@ class InspectionResult:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "version": "0.0.1",
+            "version": "0.0.2",
             "source_id": self.observation.source_id,
             "modality": self.observation.modality,
             "summary": dict(self.summary),
