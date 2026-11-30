@@ -25,7 +25,7 @@ class AttentionPlan:
 
 
 class AttentionPolicy:
-    """Rank units for follow-up; this policy is a heuristic, not learned attention."""
+    """Rank units for follow-up inspection using residual and context uncertainty."""
 
     def select(
         self,
