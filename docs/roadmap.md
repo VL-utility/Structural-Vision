@@ -1,6 +1,6 @@
 # Roadmap
 
-Milestones close through reproducible tests and recorded results, not code presence alone.
+Milestones close through reproducible tests and recorded results.
 
 ## M0 — v0.0.1: structural-observation baseline
 
