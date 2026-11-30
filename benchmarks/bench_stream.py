@@ -1,4 +1,4 @@
-"""Informational batch-vs-stream microbenchmark; not a CI performance assertion."""
+"""Local batch-versus-stream microbenchmark for same-host comparisons."""
 
 from __future__ import annotations
 
