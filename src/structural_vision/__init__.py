@@ -10,22 +10,31 @@ from .adapters import (
     observe_payload,
 )
 from .engine import InspectionResult, StructuralVision
-from .models import Observation, ObservationUnit, Provenance, Relationship\nfrom .quotient import (FiniteObservationSystem, FutureObservationQuotient, minimize_future_observer)\nfrom .streaming import LatencyBreakdown, OnlineObserver, StreamRoute, StreamStep
+from .models import Observation, ObservationUnit, Provenance, Relationship
+from .quotient import (FiniteObservationSystem, FutureObservationQuotient, minimize_future_observer)
+from .streaming import LatencyBreakdown, OnlineObserver, StreamRoute, StreamStep
 
 __all__ = [
     "BytesAdapter",
     "HTMLAdapter",
-    "ImageAdapter",\n    "FiniteObservationSystem",\n    "FutureObservationQuotient",\n    "LatencyBreakdown",\n    "OnlineObserver",
+    "ImageAdapter",
+    "FiniteObservationSystem",
+    "FutureObservationQuotient",
+    "LatencyBreakdown",
+    "OnlineObserver",
     "InspectionResult",
     "JSONAdapter",
     "Observation",
     "ObservationUnit",
     "Provenance",
     "Relationship",
-    "StructuralVision",\n    "StreamRoute",\n    "StreamStep",
+    "StructuralVision",
+    "StreamRoute",
+    "StreamStep",
     "TableAdapter",
     "TextAdapter",
-    "observe_payload",\n    "minimize_future_observer",
+    "observe_payload",
+    "minimize_future_observer",
 ]
 
 __version__ = "0.0.2"
