@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "structural-vision"
+version = "0.0.1"
+description = "A research scaffold for modality-agnostic structural observation and latent perception."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "UNLICENSED - license not yet selected" }
+authors = [{ name = "VL-utility" }]
+dependencies = []
+
+[project.optional-dependencies]
+image = ["Pillow>=10.0"]
+dev = ["pytest>=8.0", "coverage[toml]>=7.4"]
+
+[project.scripts]
+structural-vision = "structural_vision.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.coverage.run]
+branch = true
+source = ["structural_vision"]
