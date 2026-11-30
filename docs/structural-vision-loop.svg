@@ -45,7 +45,7 @@
   <text x="72" y="82" class="h1">STRUCTURAL VISION</text>
   <text x="74" y="113" class="sub">Perception as continuous prediction over an internal geometry of observed structure</text>
   <rect x="1325" y="52" width="203" height="36" rx="18" fill="#173b42" stroke="#3d8d88"/>
-  <text x="1426" y="75" text-anchor="middle" class="micro" fill="#7ce2dc">v0.0.2 · ONLINE BASELINE</text>
+  <text x="1426" y="75" text-anchor="middle" class="micro" fill="#7ce2dc">v0.0.2 · ONLINE OBSERVER</text>
 
   <!-- source rail -->
   <text x="76" y="183" class="micro">HETEROGENEOUS SOURCES</text>
@@ -83,7 +83,7 @@
   <!-- latent field -->
   <rect x="635" y="200" width="380" height="374" rx="20" fill="url(#latent)" stroke="#4b92a1" stroke-width="1.6"/>
   <text x="825" y="238" text-anchor="middle" class="head">Shared latent observation field</text>
-  <text x="825" y="263" text-anchor="middle" class="small">relational geometry · not a rendered picture</text>
+  <text x="825" y="263" text-anchor="middle" class="small">relational geometry · source-linked structure</text>
   <g stroke="#5992a6" stroke-width="1.4" opacity=".85" fill="none">
     <path d="M738 342 L811 310 L881 350 L947 313"/>
     <path d="M738 342 L770 430 L844 464 L916 425 L947 313"/>
@@ -135,7 +135,7 @@
   <text x="1508" y="392" text-anchor="end" class="small">targeted detail</text>
   <text x="1378" y="433" class="body">Novel</text>
   <text x="1508" y="433" text-anchor="end" class="small">fast correction</text>
-  <text x="1442" y="483" text-anchor="middle" class="micro">HEURISTIC · NOT PROBABILITY</text>
+  <text x="1442" y="483" text-anchor="middle" class="micro">RESIDUAL-DRIVEN ROUTING</text>
 
   <!-- feedback -->
   <path d="M1442 522 V637 H1190 V582" class="feedback"/>
@@ -160,5 +160,5 @@
   <path d="M870 710 H930" class="dashed"/>
 
   <text x="74" y="873" class="small">Current online implementation: deterministic feature projection + two-timescale EMA + measured stage latency.</text>
-  <text x="1528" y="873" text-anchor="end" class="small">Research scaffold · not a trained universal perception model</text>
+  <text x="1528" y="873" text-anchor="end" class="small">STRUCTURAL OBSERVATION · v0.0.2</text>
 </svg>
