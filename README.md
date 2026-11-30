@@ -223,7 +223,7 @@ The exact quotient module addresses a different case: when a task has a finite, 
 
 ## Research questions
 
-The repository is organized around open questions, not assumptions that have already been proven:
+The repository is organized around open questions:
 
 1. **Latent geometry:** Can a shared latent field organize observations by discovered relationships rather than source-native coordinates?
 2. **Cross-modal structure:** Which features and relationships are genuinely reusable across modalities, and which require modality-specific encoders?
@@ -234,7 +234,6 @@ The repository is organized around open questions, not assumptions that have alr
 7. **Memory:** Which discovered structures should persist, how should they be versioned, and how can they be reconstructed and verified?
 8. **Evaluation:** What tests demonstrate transfer across sources without confusing format detection, feature engineering, and genuine generalization?
 
-A key research risk is that a single common vector space can erase meaningful differences. The architecture therefore retains modality, provenance, explicit relationships, and adapter-specific evidence alongside latent vectors.
 
 ## Repository map
 
@@ -281,30 +280,7 @@ The implementation should evolve through small, reviewable steps:
 - Compare each learned component against the deterministic baseline.
 - Let evidence change the architecture.
 
-## Roadmap
 
-The initial milestones are tracked in [docs/roadmap.md](docs/roadmap.md). The near-term sequence is:
-
-1. Validate and harden the common observation contract.
-2. Improve multi-scale and hierarchical observation for each adapter.
-3. Add an explicit query/read interface for selective re-observation.
-4. Establish cross-modal and within-modal evaluation datasets.
-5. Compare deterministic hashing against learned encoders and Perceiver-style latent bottlenecks.
-6. Add JEPA-inspired latent prediction experiments.
-7. Investigate adaptive latent capacity, structural basis expansion, and memory integration.
-
-## Research references
-
-These works inform parts of the design; they are precedents, not evidence that this repository has reproduced their results.
-
-- Jaegle et al., [Perceiver: General Perception with Iterative Attention](https://arxiv.org/abs/2103.03206), 2021.
-- Jaegle et al., [Perceiver IO: A General Architecture for Structured Inputs & Outputs](https://arxiv.org/abs/2107.14795), 2021.
-- Assran et al., [Self-Supervised Learning from Images with a Joint-Embedding Predictive Architecture (I-JEPA)](https://arxiv.org/abs/2301.08243), 2023.
-- Bardes et al., [Revisiting Feature Prediction for Learning Visual Representations from Video (V-JEPA)](https://arxiv.org/abs/2404.08471), 2024.
-- Dosovitskiy et al., [An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale](https://arxiv.org/abs/2010.11929), 2020.
-- Xue et al., [ByT5: Towards a token-free future with pre-trained byte-to-byte models](https://arxiv.org/abs/2105.13626), 2021.
-
----
 
 **Status:** early research scaffold · **Version:** 0.0.1 · **License:** not yet selected
 
