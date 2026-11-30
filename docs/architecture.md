@@ -27,7 +27,7 @@ The online path is O(d) after unit feature extraction, where d is the latent dim
 
 ## Exact finite quotient path
 
-\`FiniteObservationSystem\` is an optional symbolic contract with a finite state set, finite action set, total deterministic transition function, and hashable observation labels. Partition refinement merges two states only if their current observations and every action's successor classes agree. The generated quotient is replay-verified.
+\`FiniteObservationSystem\` is an optional symbolic contract with a finite state set, finite action set, total deterministic transition function, and hashable observation labels. Partition refinement merges two states precisely when their current observations and every action's successor classes agree. The generated quotient is replay-verified.
 
 The quotient supplies a certified reducer for sources and tasks that satisfy this finite deterministic contract. Continuous latent similarity is a separate representation with its own evaluation criteria.
 
