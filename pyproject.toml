@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "structural-vision"
-version = "0.0.1"
+version = "0.0.2"
 description = "A research scaffold for modality-agnostic structural observation and latent perception."
 readme = "README.md"
 requires-python = ">=3.11"

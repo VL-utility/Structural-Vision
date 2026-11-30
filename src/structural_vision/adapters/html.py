@@ -1,4 +1,4 @@
-"""Non-executing HTML structure observer based on the standard library parser."""
+"""HTML structure observer based on the standard library parser."""
 
 from __future__ import annotations
 
@@ -75,7 +75,7 @@ class _TreeParser(HTMLParser):
 
 
 class HTMLAdapter:
-    """Parse supplied HTML without executing scripts or fetching referenced resources."""
+    """Parse supplied HTML into structural units and preserve markup as inert evidence."""
 
     def __init__(self, max_nodes: int = 10_000, max_chars: int = 2_000_000) -> None:
         if max_nodes < 1 or max_chars < 1:

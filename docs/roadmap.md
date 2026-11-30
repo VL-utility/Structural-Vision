@@ -1,77 +1,75 @@
 # Roadmap
 
-The roadmap is hypothesis-driven. Milestones should close through reproducible tests and recorded results, not by adding components alone.
+Milestones close through reproducible tests and recorded results, not code presence alone.
 
-## M0 — v0.0.1: executable structural-observation baseline
+## M0 — v0.0.1: structural-observation baseline
 
 - [x] Shared observation, unit, provenance, and relationship contracts
-- [x] Raw-byte, text, HTML, delimited-table, and JSON adapters
-- [x] Optional multi-scale grayscale image adapter
+- [x] Raw-byte, text, HTML, delimited-table, JSON, and optional image adapters
 - [x] Deterministic feature-hash latent field
 - [x] One-step relationship aggregation
-- [x] Contextual latent prediction and residuals
-- [x] Heuristic active-inspection ranking
-- [x] CLI, examples, unit tests, and continuous integration scaffold
+- [x] Contextual prediction, residuals, and heuristic attention
+- [x] CLI, examples, tests, and continuous integration
 
-## M1 — contract hardening and reproducibility
+## M1 — v0.0.2: continuous prediction and rapid adaptation
 
-- [ ] Add property-based tests for malformed and boundary inputs
-- [ ] Specify versioned serialization for observations and latent fields
-- [ ] Add resource budgets and streaming interfaces
-- [ ] Define canonical modality and relationship vocabularies
-- [ ] Measure determinism across supported Python versions
+- [x] Incremental predict-before-update observer
+- [x] Fast and slow predictive traces
+- [x] Residual-scale routing for routine, inspection, and novel events
+- [x] Bounded surprise-dependent update rates
+- [x] Stage-level encode, predict, and adaptation latency receipts
+- [x] JSON-safe observer snapshots and deterministic state restoration
+- [x] Exact finite future-observation quotient for deterministic systems
+- [x] Synthetic stable-stream, abrupt-shift, quotient, and restoration tests
+- [x] Informational batch-versus-stream benchmark
+- [ ] Benchmark cold/warm p50, p95, p99 under concurrency
+- [ ] Add controlled periodic, noisy, and missing-observation datasets
+- [ ] Measure detection delay, false inspection rate, and forgetting
 
 ## M2 — hierarchical observation and active re-observation
 
-- [ ] Standardize coarse-to-fine parent/child relations
-- [ ] Add region and range query interfaces for each adapter
-- [ ] Implement an observation controller with explicit cost budgets
-- [ ] Measure whether targeted inspection reduces work without losing recall
+- [ ] Standardize coarse-to-fine parent/child semantics across modalities
+- [ ] Add query interfaces for regions, byte ranges, DOM subtrees, and cell neighborhoods
+- [ ] Implement an observation controller with explicit latency and compute budgets
+- [ ] Measure work reduction while preserving recall
 
-## M3 — benchmark and baselines
+## M3 — mathematical predictive compression
 
-- [ ] Create synthetic structural datasets with known graph and anomaly ground truth
-- [ ] Separate within-modality evaluation from cross-modal transfer
-- [ ] Establish precision/recall, calibration, retrieval, and compute-cost metrics
-- [ ] Compare feature hashing, random projection, learned encoders, and graph baselines
+- [ ] Add a typed adapter for exact weighted residual/Hankel realizations
+- [ ] Compare deterministic quotient size q with weighted realization rank r
+- [ ] Add counterexample-guided predictive refinement
+- [ ] Distinguish finite holdout agreement from all-word equivalence
+- [ ] Measure accuracy, representation size, latency, and verification cost together
 
 ## M4 — learned latent observation
 
-- [ ] Add pluggable encoder interfaces without changing the observation contract
+- [ ] Add pluggable learned encoders behind the stable observation contract
 - [ ] Implement masked latent prediction experiments
 - [ ] Compare reconstruction objectives with latent prediction objectives
-- [ ] Test whether relational geometry captures reusable structure across modalities
-- [ ] Track representation collapse, modality leakage, and loss of provenance
+- [ ] Test cross-modal transfer with provenance preserved end to end
+- [ ] Track representation collapse and modality leakage
 
 ## M5 — adaptive representation
 
-- [ ] Detect epistemic prediction error separately from representational failure
+- [ ] Separate epistemic error from representational failure
 - [ ] Explore expandable latent dimensions and basis selection
-- [ ] Test local re-encoding when the current basis cannot express an observed relation
-- [ ] Require measurable gains over fixed-capacity baselines
+- [ ] Test local re-encoding when an observed relation requires basis expansion
+- [ ] Require measured gains over fixed-capacity baselines
 
 ## M6 — structural memory
 
-- [ ] Define memory objects, provenance, and immutable revisions
+- [ ] Define versioned memory objects and immutable revisions
 - [ ] Add content-addressed storage and append-only journal
-- [ ] Add checkpoints, deterministic restore, and crash-recovery tests
-- [ ] Store reusable structural patterns separately from source-specific observations
-- [ ] Evaluate retrieval, reconstruction, and memory update behavior
+- [ ] Add checkpoints, deterministic restoration, and crash-recovery tests
+- [ ] Store reusable patterns separately from source-specific observations
 
 ## M7 — task-facing systems
 
-- [ ] Add pluggable classifiers and retrieval tasks over the observer interface
-- [ ] Add explicit human-review and evidence-inspection surfaces
-- [ ] Define task-specific calibration and deployment constraints
+- [ ] Add task-specific classification and retrieval over the observer interface
+- [ ] Add evidence-inspection and human-review surfaces
+- [ ] Define calibration and deployment constraints
 - [ ] Document supported use cases and unsupported claims
 
 ## Research gates
 
-A milestone should not be considered complete solely because code exists. Record:
-
-- the hypothesis and competing explanations;
-- the dataset and test conditions;
-- the baseline and metrics;
-- failure cases and confidence intervals where appropriate;
-- reproducible commands and environment;
-- the decision to retain, revise, or abandon the approach.
+For each experiment, record the hypothesis, competing explanations, dataset, conditions, baseline, metrics, failures, confidence intervals where applicable, environment, replay command, and decision.

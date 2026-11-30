@@ -1,8 +1,4 @@
-"""Deterministic latent-field baseline.
-
-This module is deliberately not a learned encoder. It provides a reproducible
-control against which future learned representations can be evaluated.
-"""
+"""Deterministic feature-hash reference geometry for structural observations."""
 
 from __future__ import annotations
 

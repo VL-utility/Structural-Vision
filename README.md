@@ -2,9 +2,11 @@
 
 **A research implementation of data vision: observing arbitrary information through a shared, inspectable latent structural model.**
 
-> Vision need not mean converting information into something visible. It can mean constructing an internal geometry of what has been observed.
+> Vision can mean constructing an internal geometry of what has been observed.
 
-Structural Vision explores a general-purpose observer for web pages, images, spreadsheets, documents, structured data, and raw byte streams. Its purpose is not to render every input as a picture or force every source through one native format. It is to identify useful structure, preserve relationships and provenance, form an internal representation, predict what structure should be present, and direct further attention toward uncertainty or deviation.
+Structural Vision is a general-purpose observer for web pages, images, spreadsheets, documents, structured data, and raw byte streams. It identifies structure, preserves relationships and provenance, forms an internal representation, predicts incoming observations, and directs attention toward uncertainty and deviation.
+
+Version **0.0.2** brings together two execution paths: a deterministic batch observer for whole-source and relational analysis, and a predict-before-update streaming observer with fast and slow traces, per-step latency receipts, restorable state, and an exact finite future-observation quotient. Each component exposes an inspectable contract and can be measured independently.
 
 ---
 
@@ -18,9 +20,9 @@ A webpage, spreadsheet, image, and byte stream have different native geometries:
 - A byte stream has offsets, distributions, repetitions, boundaries, and encoding.
 - A document may combine several of these structures.
 
-The observer should preserve the distinctions that matter while translating observations into a common internal language. The common representation should describe discovered relationships, not merely imitate the source format.
+The observer preserves modality-specific distinctions while translating evidence into a common internal language. The shared representation captures discovered relationships across source formats.
 
-The original source remains authoritative. A latent field is an internal model of that source—not a replacement for it.
+The original source remains authoritative. Every latent structure stays linked to its source evidence.
 
 ## Architecture at a glance
 
@@ -48,6 +50,8 @@ flowchart TD
     E <--> L[Future structural memory]
 ```
 
+![Structural Vision predictive-observation loop](docs/structural-vision-loop.svg)
+
 The loop is important: observation is not necessarily a one-time pass. A system may first inspect an object coarsely, identify an uncertain region, acquire a higher-resolution observation of that region, and revise its internal model.
 
 ## Design principles
@@ -56,39 +60,37 @@ The loop is important: observation is not necessarily a one-time pass. A system 
 2. **One internal contract, multiple adapters.** Modality-specific adapters expose different evidence through shared observation objects.
 3. **Preserve provenance.** Every unit should remain traceable to a source and, where possible, an offset, path, region, or coordinate.
 4. **Preserve relationships.** Hierarchy, adjacency, containment, sequence, and dependencies are first-class data.
-5. **Use multiple resolutions.** Local detail and global structure should be available without requiring equal attention everywhere.
+5. **Use multiple resolutions.** Local detail and global structure should be available at independently chosen levels of attention.
 6. **Separate evidence from inference.** Observed features, latent vectors, predictions, residuals, and attention priorities must not be conflated.
-7. **Make uncertainty actionable.** Prediction error is a signal for further inspection, not proof that an observation is wrong or malicious.
-8. **Keep a deterministic baseline.** Learned models should be evaluated against simple, reproducible controls.
-9. **Do not discard the source.** Latent compression must not sever the link to the original evidence.
+7. **Make uncertainty actionable.** Use prediction error to prioritize further inspection and gather discriminating evidence.
+8. **Keep a deterministic reference.** Evaluate learned models against simple, reproducible controls.
+9. **Preserve source linkage.** Every compression stage retains a path back to the original evidence.
 10. **Build through falsifiable experiments.** Each architectural claim should lead to an experiment, a metric, and a test.
 
-## What exists in v0.0.1
+## What exists in v0.0.2
 
-| Capability | v0.0.1 status | Notes |
+| Layer | Method | Output |
 |---|---|---|
-| Shared observation schema | Implemented | Units, typed features, positions, provenance, relationships |
-| Raw byte observation | Implemented | Windowed byte statistics and histograms |
-| Text observation | Implemented | Line-level structural and statistical features |
-| HTML observation | Implemented | Tag hierarchy, attributes, text statistics, links as evidence |
-| CSV / TSV observation | Implemented | Table, row, column, and cell units |
-| JSON observation | Implemented | Recursive object, array, and scalar structure |
-| Image observation | Optional | Multi-scale grayscale patches; requires Pillow |
-| Shared latent field | Baseline | Deterministic feature hashing and relational aggregation |
-| Predictive observation | Baseline | Neighbor/global-context centroid prediction |
-| Anomaly signal | Baseline | Latent residual, with explicit unscored cases |
-| Active attention | Baseline | Ranks units for follow-up inspection |
-| General semantic classification | Not implemented | Requires task-specific data and evaluation |
-| Learned universal encoder | Not implemented | Research objective, not a current claim |
-| PDF semantic extraction | Not implemented | PDF bytes can still be inspected as bytes |
-| Network crawling / URL fetching | Not implemented | Acquisition is deliberately outside the core |
-| Persistent structural memory | Not implemented | Future integration target |
+| Shared observation model | Typed source-neutral contract | Units, numeric features, positions, provenance, relationships |
+| Raw byte observation | Windowed statistics and histograms | Byte-window units with offsets |
+| Text observation | Line-level structural and statistical features | Ordered text units |
+| HTML observation | Element hierarchy, attributes, and text statistics | Linked structural units |
+| CSV / TSV observation | Table, row, column, and cell extraction | Relational table units |
+| JSON observation | Recursive object, array, and scalar traversal | Nested data units |
+| Image observation | Multi-scale grayscale patch statistics | Spatial feature units; requires Pillow |
+| Latent field | Deterministic feature hashing and relational aggregation | Fixed-width vectors with graph context |
+| Batch prediction | Neighbor and global-context centroids | Predictions, residuals, and context coverage |
+| Active attention | Residual and context-uncertainty ranking | Ordered inspection targets |
+| Incremental stream observer | Predict-before-update with fast and slow traces | Per-unit prediction, residual, and route |
+| Stream latency receipt | Encode, predict, adapt, and total CPU timing | Stage-level nanosecond measurements |
+| Stream state snapshot | Versioned JSON-safe state | Configuration-checked restoration |
+| Exact finite future quotient | Partition refinement and replay verification | Minimal future-observation classes |
 
-### What the baseline means
+### Reference representation and prediction
 
-The v0.0.1 latent projector uses deterministic feature hashing. It is intentionally simple, dependency-light, reproducible, and useful as a control. It is **not** a learned embedding model and does not establish that unrelated modalities have acquired semantically aligned representations.
+The latent projector uses deterministic feature hashing: a simple, dependency-light, reproducible reference geometry for evaluating richer representations. The same encoder is shared by the batch and streaming paths.
 
-The predictor estimates a unit's latent representation from its relational neighborhood, falling back to other units in the observation when necessary. Its residual is a heuristic structural surprise score. It is not a calibrated probability, a semantic judgment, or a security verdict.
+The predictor estimates a unit's latent representation from its relational neighborhood, falling back to the source-wide context when necessary. Its residual supplies a structural-surprise signal for comparison, routing, and targeted inspection.
 
 ## Installation
 
@@ -114,6 +116,14 @@ pytest
 ```
 
 The core package has no mandatory third-party runtime dependencies.
+
+Compare the batch and incremental paths with a synthetic workload:
+
+```bash
+python benchmarks/bench_stream.py --units 512 --repeats 5
+```
+
+This local microbenchmark supports same-host comparisons. Run it on the same host and interpreter when comparing revisions.
 
 ## First observation
 
@@ -146,7 +156,7 @@ for target in result.attention.targets:
     print(target.unit_id, target.priority, target.reason)
 ```
 
-Or inspect bytes without format detection:
+Route bytes directly to the byte adapter:
 
 ```python
 from structural_vision import StructuralVision
@@ -174,18 +184,49 @@ The contract is intentionally small. An adapter can retain modality-specific inf
 
 See [docs/architecture.md](docs/architecture.md) for the data model and processing stages.
 
+## Continuous prediction and adaptation
+
+The online observer treats each new unit as an event in a continuing process:
+
+1. Predict the unit from the prior fast and slow traces.
+2. Measure its residual against that prediction.
+3. Route routine observations cheaply and direct unusual observations toward closer inspection.
+4. Adapt the fast trace quickly and the slow trace cautiously.
+5. Continue from the updated state.
+
+The online observer updates incrementally after each feature projection. Its prediction and correction path is O(d) in latent dimension and keeps constant-size state per stream. Each receipt records encoding, prediction, adaptation, and total observer CPU nanoseconds.
+
+```python
+from structural_vision import OnlineObserver, observe_payload
+
+# A source adapter produces an Observation; its units can be fed incrementally.
+observation = observe_payload(b"alpha\nbeta\ngamma", source="stream.txt")
+observer = OnlineObserver(dimension=64, stream_id="demo")
+
+for unit in observation.units:
+    step = observer.observe(unit)
+    print(step.route, step.residual, step.latency.total_ns)
+
+# Explicitly persist the online state in your own storage layer.
+snapshot = observer.state_dict()
+```
+
+The *settled* marker records a configured run of low residual ratios under the observer's current feature projection and thresholds. See [Latency, prediction, and adaptation](docs/latency-and-adaptation.md).
+
+The exact quotient module handles finite, total, deterministic state/action systems. It merges states precisely when their complete future observable behaviour agrees. Continuous latent geometry provides a separate, approximate representation.
+
 ## Research questions
 
 The repository is organized around open questions:
 
-1. **Latent geometry:** Can a shared latent field organize observations by discovered relationships rather than source-native coordinates?
+1. **Latent geometry:** Can a shared latent field organize observations through discovered relationships, independent of source-native coordinates?
 2. **Cross-modal structure:** Which features and relationships are genuinely reusable across modalities, and which require modality-specific encoders?
 3. **Hierarchical observation:** How should coarse-to-fine units be created, merged, split, and revisited?
 4. **Predictive learning:** Can predicting hidden structural representations produce better understanding than reconstructing raw input?
 5. **Active perception:** Can the observer learn where to spend computation based on uncertainty, expected information gain, and task relevance?
-6. **Epistemic versus representational failure:** Can the system distinguish a wrong prediction from a latent basis that cannot express the structure?
+6. **Epistemic versus representational failure:** Can the system identify whether a failure calls for prediction correction or an expanded latent basis?
 7. **Memory:** Which discovered structures should persist, how should they be versioned, and how can they be reconstructed and verified?
-8. **Evaluation:** What tests demonstrate transfer across sources without confusing format detection, feature engineering, and genuine generalization?
+8. **Evaluation:** What tests measure transfer across sources and isolate the contributions of format detection, feature design, and representation learning?
 
 
 ## Repository map
@@ -196,18 +237,46 @@ src/structural_vision/
   models.py       Observation, unit, relationship, and result contracts
   latent.py       Deterministic latent-field baseline
   prediction.py  Contextual prediction and residuals
+  streaming.py   Incremental predict-before-update observer
+  quotient.py    Exact finite future-observation quotient
   attention.py   Active-inspection prioritization
-  engine.py       End-to-end observer
-  cli.py          Local-file inspection interface
+  engine.py      End-to-end batch observer
+  cli.py         Local-file inspection interface
 tests/            Contract, adapter, and engine tests
 examples/         Small reproducible examples
-docs/             Architecture, limitations, and roadmap
+benchmarks/       Informational batch-versus-stream benchmark
+docs/             Architecture, limitations, roadmap, research notes, and SVG
 .github/workflows/ Continuous integration
 ```
 
+## Execution, data, and safety contracts
+
+- The core processes supplied inputs locally; URL acquisition and downstream actions are controlled by the calling application.
+- HTML markup is parsed as inert source data. Scripts, external resources, and link targets remain caller-controlled.
+- Set input-size, parser, memory, and time budgets for untrusted or large sources.
+- Features and latent vectors can retain source-identifying information. Handle inspection reports with the same care as their inputs.
+- Residuals and route labels support prioritization and review. Production decisions require task-specific calibration, domain validation, and an evidence trail.
+- The table adapter maps delimited text into table, row, column, and cell units.
+- The image adapter maps multi-scale grayscale patches into spatial feature units.
+- PDF byte streams enter through the byte adapter; semantic document extraction belongs in a dedicated adapter.
+
+See [docs/system-contracts.md](docs/system-contracts.md) and [docs/latency-and-adaptation.md](docs/latency-and-adaptation.md).
+
+## Development philosophy
+
+The implementation should evolve through small, reviewable steps:
+
+- Prefer explicit contracts over implicit conventions.
+- Keep core interfaces dependency-light.
+- Add a failing test before fixing a discovered defect.
+- Record assumptions and experimental baselines.
+- Preserve reproducibility and source provenance.
+- Label each signal by its evidence type and validation level.
+- Compare each learned component against the deterministic baseline.
+- Let evidence change the architecture.
 
 
 
-**Status:** early research scaffold · **Version:** 0.0.1 · **License:** not yet selected
+**Version:** 0.0.2 · **Research program:** structural perception through predictive observation
 
-This project is an invitation to investigate a different abstraction for perception: not information rendered for an observer, but structure made available to an internal observer.
+This project investigates perception as an internal observer that continuously builds, predicts, and refines structure from information.
