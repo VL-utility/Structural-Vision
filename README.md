@@ -2,7 +2,7 @@
 
 **A research implementation of data vision: observing arbitrary information through a shared, inspectable latent structural model.**
 
-> Vision need not mean converting information into something visible. It can mean constructing an internal geometry of what has been observed.
+> Vision can mean constructing an internal geometry of what has been observed.
 
 Structural Vision is a general-purpose observer for web pages, images, spreadsheets, documents, structured data, and raw byte streams. It identifies structure, preserves relationships and provenance, forms an internal representation, predicts incoming observations, and directs attention toward uncertainty and deviation.
 
@@ -60,7 +60,7 @@ The loop is important: observation is not necessarily a one-time pass. A system 
 2. **One internal contract, multiple adapters.** Modality-specific adapters expose different evidence through shared observation objects.
 3. **Preserve provenance.** Every unit should remain traceable to a source and, where possible, an offset, path, region, or coordinate.
 4. **Preserve relationships.** Hierarchy, adjacency, containment, sequence, and dependencies are first-class data.
-5. **Use multiple resolutions.** Local detail and global structure should be available without requiring equal attention everywhere.
+5. **Use multiple resolutions.** Local detail and global structure should be available at independently chosen levels of attention.
 6. **Separate evidence from inference.** Observed features, latent vectors, predictions, residuals, and attention priorities must not be conflated.
 7. **Make uncertainty actionable.** Use prediction error to prioritize further inspection and gather discriminating evidence.
 8. **Keep a deterministic reference.** Evaluate learned models against simple, reproducible controls.
@@ -123,7 +123,7 @@ Compare the batch and incremental paths with a synthetic workload:
 python benchmarks/bench_stream.py --units 512 --repeats 5
 ```
 
-This is an informational microbenchmark, not a CI performance assertion. Run it on the same host and interpreter when comparing revisions.
+This local microbenchmark supports same-host comparisons. Run it on the same host and interpreter when comparing revisions.
 
 ## First observation
 
@@ -156,7 +156,7 @@ for target in result.attention.targets:
     print(target.unit_id, target.priority, target.reason)
 ```
 
-Or inspect bytes without format detection:
+Route bytes directly to the byte adapter:
 
 ```python
 from structural_vision import StructuralVision
@@ -219,12 +219,12 @@ The exact quotient module handles finite, total, deterministic state/action syst
 
 The repository is organized around open questions:
 
-1. **Latent geometry:** Can a shared latent field organize observations by discovered relationships rather than source-native coordinates?
+1. **Latent geometry:** Can a shared latent field organize observations through discovered relationships, independent of source-native coordinates?
 2. **Cross-modal structure:** Which features and relationships are genuinely reusable across modalities, and which require modality-specific encoders?
 3. **Hierarchical observation:** How should coarse-to-fine units be created, merged, split, and revisited?
 4. **Predictive learning:** Can predicting hidden structural representations produce better understanding than reconstructing raw input?
 5. **Active perception:** Can the observer learn where to spend computation based on uncertainty, expected information gain, and task relevance?
-6. **Epistemic versus representational failure:** Can the system distinguish a wrong prediction from a latent basis that cannot express the structure?
+6. **Epistemic versus representational failure:** Can the system identify whether a failure calls for prediction correction or an expanded latent basis?
 7. **Memory:** Which discovered structures should persist, how should they be versioned, and how can they be reconstructed and verified?
 8. **Evaluation:** What tests measure transfer across sources and isolate the contributions of format detection, feature design, and representation learning?
 
