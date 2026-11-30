@@ -125,7 +125,7 @@ class HTMLAdapter:
                 )
             )
 
-        root_text = "".join(parser.text_outside)
+        root_text = "".join(parser.text_outside) + "".join("".join(element.text_parts) for element in parser.elements)
         units[0] = ObservationUnit(
             id="html:root",
             modality="html",
