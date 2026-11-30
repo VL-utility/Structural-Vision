@@ -1,8 +1,7 @@
 """Exact future-observation quotients for finite deterministic systems.
 
-This is the discrete exact counterpart to the approximate latent-stream path.
-States merge only when their present observations and all future observations
-agree under every action.
+States share a class precisely when their present observations and all future
+observations agree under every action.
 """
 
 from __future__ import annotations
