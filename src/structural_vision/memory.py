@@ -16,6 +16,7 @@ from .contracts import (
     ObservationReceipt,
     ObserverIntention,
     RealizerSpec,
+    SourceRef,
     canonical_bytes,
     canonical_digest,
 )
@@ -515,21 +516,28 @@ class PersistentStructuralMemory:
         ):
             raise MemoryIntegrityError("model-state receipt status is outside EXACT/BOUNDED admission")
 
+        source = receipt.get("source")
         ground = receipt.get("ground")
         realizer = receipt.get("realizer")
         intention = receipt.get("intention")
-        if not all(isinstance(item, dict) for item in (ground, realizer, intention)):
-            raise MemoryIntegrityError("model-state receipt lacks Ground, realizer, or intention identity")
+        if not all(isinstance(item, dict) for item in (source, ground, realizer, intention)):
+            raise MemoryIntegrityError("model-state receipt lacks source, Ground, realizer, or intention identity")
         if not all(
             isinstance(intention.get(field), dict)
             for field in ("ground", "subject", "observation")
         ):
             raise MemoryIntegrityError("model-state intention subcontracts are malformed")
         intention_ground = intention.get("ground")
-        if not isinstance(intention_ground, dict):
-            raise MemoryIntegrityError("model-state intention Ground identity is malformed")
+        intention_subject = intention.get("subject")
+        if not isinstance(intention_ground, dict) or not isinstance(intention_subject, dict):
+            raise MemoryIntegrityError("model-state intention identities are malformed")
         if (
-            ground.get("schema") != GroundRef.SCHEMA
+            source.get("schema") != SourceRef.SCHEMA
+            or intention_subject.get("schema") != SourceRef.SCHEMA
+            or canonical_digest(SourceRef.SCHEMA, source)
+                != canonical_digest(SourceRef.SCHEMA, intention_subject)
+            or source.get("content_digest") != snapshot.input_prefix_digest
+            or ground.get("schema") != GroundRef.SCHEMA
             or ground.get("ground_id") != snapshot.model_id
             or ground.get("revision") != snapshot.model_revision
             or ground.get("spec_digest") != snapshot.model_ground_digest
