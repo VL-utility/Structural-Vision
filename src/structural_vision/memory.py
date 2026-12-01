@@ -142,8 +142,6 @@ class PersistentStructuralMemory:
         raw = self.checkpoint_path.read_bytes()
         payload_bytes = raw[:-1] if raw.endswith(b"\n") else raw
         checkpoint = strict_json(payload_bytes, label="memory checkpoint")
-        if raw != canonical_bytes(checkpoint) + b"\\n":
-            raise MemoryIntegrityError("memory checkpoint is not canonical JSON")
         if not isinstance(checkpoint, dict):
             raise MemoryIntegrityError("memory checkpoint must be an object")
         expected_fields = {
