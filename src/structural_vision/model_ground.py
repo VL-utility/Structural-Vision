@@ -58,7 +58,8 @@ DTYPE_WIDTHS: dict[str, int] = {
     for name, bits in DTYPE_BITS.items()
     if bits >= 8
 }
-MAX_FILE_SIZE = (1 << 48) - 1\nMAX_TENSOR_RANK = 64
+MAX_FILE_SIZE = (1 << 48) - 1
+MAX_TENSOR_RANK = 64
 
 
 class ModelGroundRefused(ValueError):
