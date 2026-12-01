@@ -74,6 +74,49 @@ failure on every supported storage device. The separate integrity tests cover
 content tampering, malformed complete records, and torn journal tails.
 
 
+
+## Measured operation receipts
+
+Use `memory.measure(operation)` to measure one high-level operation without
+changing its ordinary return or exception behavior:
+
+```python
+with memory.measure("memory.put") as measured:
+    revision = memory.put("ground/main", value, expected_revision=0)
+    measured.record_result(revision)
+
+receipt = measured.receipt
+assert receipt is not None and receipt.verify()
+```
+
+The digest-bound `MemoryOperationReceipt` separates three dimensions:
+
+- `resources`: elapsed latency, bytes read, verification work, and recovery work
+  expressed through the shared `ResourceVector` contract.
+- `io`: page, content-object, journal, and checkpoint read/write operation
+  counts and serialized byte counts. Bytes written remain explicit here rather
+  than changing the existing shared `ResourceVector` schema.
+- `recovery`: restore runs, journal events replayed, content objects verified,
+  checkpoint validations, and torn-tail repairs.
+
+A failed operation still produces a receipt with its error type; the original
+exception continues to propagate. Call `record_result()` to bind a canonical
+result digest. Binary results are bound by byte length and SHA-256 digest.
+`PersistentStructuralMemory.open_measured(root)` additionally returns a
+startup receipt for the initial journal replay and checkpoint validation,
+which occur before a normal measurement scope can be opened.
+
+Receipts can be persisted as ordinary immutable memory revisions through
+`put_operation_receipt()` and reconstructed with
+`get_operation_receipt()`. Their canonical payload and digest are checked
+again on read.
+
+**Measurement boundary:** these are application-visible serialized/page-file
+byte counts and operation counts. They do not represent physical device
+sectors, filesystem metadata, controller write amplification, or memory
+high-water allocation. The corresponding unmeasured `ResourceVector`
+dimensions remain zero and must not be interpreted as measured zero-cost work.
+
 ## Typed artifact helpers
 
 `put_ground_spec` accepts a validated `GroundSpec` and stores its canonical payload and Ground digest. `get_ground_spec` reconstructs the typed object and recomputes the digest.
