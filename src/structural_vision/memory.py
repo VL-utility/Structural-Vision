@@ -485,9 +485,9 @@ class PersistentStructuralMemory:
             if hashlib.sha256(existing).hexdigest() != digest or existing != raw:
                 raise MemoryIntegrityError("existing content-addressed object is corrupted")
         else:
-            atomic_write(path, raw)
             self._metrics["object_write_ops"] += 1
             self._metrics["object_bytes_written"] += len(raw)
+            atomic_write(path, raw)
         return digest
 
     def _read_object(self, digest: str) -> Any:
@@ -739,9 +739,9 @@ class PersistentStructuralMemory:
                 "checkpoint_digest": canonical_digest(CHECKPOINT_SCHEMA, body),
             }
             checkpoint_bytes = canonical_bytes(payload) + b"\n"
-            atomic_write(self.checkpoint_path, checkpoint_bytes)
             self._metrics["checkpoint_write_ops"] += 1
             self._metrics["checkpoint_bytes_written"] += len(checkpoint_bytes)
+            atomic_write(self.checkpoint_path, checkpoint_bytes)
             return self.checkpoint_path
 
     def put_ground_spec(
