@@ -22,8 +22,10 @@ from .contracts import (
     canonical_bytes,
     canonical_digest,
 )
-from .graph_evidence import GraphEvidenceRefused, GraphLiftReceipt
+from .graph_evidence import GraphEvidenceRefused, GraphLiftReceipt, GraphLiftVerifier
 from .model_ground import ModelGroundSpec
+from .neural_graph import NeuralGraphSpec
+from .tensor_stream import TensorWindowStream
 from .contracts.canonical import thaw_json
 from .model_state import (
     MODEL_STATE_RECORD_SCHEMA,
@@ -809,15 +811,43 @@ class PersistentStructuralMemory:
         key: str,
         receipt: GraphLiftReceipt,
         *,
+        graph: NeuralGraphSpec,
+        streams: tuple[TensorWindowStream, ...],
         expected_revision: int,
     ) -> MemoryRevision:
-        """Persist a valid, source-range-complete graph-lift receipt."""
+        """Independently verify and persist a source-range-complete graph lift."""
         if not isinstance(receipt, GraphLiftReceipt) or not receipt.verify():
             raise MemoryAdmissionError("put_graph_lift_receipt requires a valid GraphLiftReceipt")
+        verifier = GraphLiftVerifier()
+        if not verifier.verify(graph, streams, receipt):
+            raise MemoryAdmissionError(
+                f"graph-lift receipt failed independent verification: {verifier.last_failure}"
+            )
+        verification = {
+            "schema": "structural-vision.graph-lift-verification-event.v1",
+            "verifier_spec": dict(verifier.spec),
+            "verifier_digest": verifier.digest,
+            "graph_digest": graph.digest,
+            "receipt_digest": receipt.digest,
+            "tensor_stream_digests": sorted(stream.digest for stream in streams),
+            "result": "PASS",
+            "verification_digest": verifier.last_verification_digest,
+        }
+        expected_verification = canonical_digest(
+            "structural-vision.graph-lift-verification-record.v1",
+            {
+                name: item
+                for name, item in verification.items()
+                if name != "verification_digest"
+            },
+        )
+        if verification["verification_digest"] != expected_verification:
+            raise MemoryIntegrityError("graph-lift verifier produced an inconsistent verification event")
         value = {
             "schema": "structural-vision.memory-graph-lift-receipt.v1",
             "receipt": receipt.to_dict(),
             "receipt_digest": receipt.digest,
+            "verification": verification,
         }
         return self.put(key, value, expected_revision=expected_revision)
 
@@ -835,14 +865,40 @@ class PersistentStructuralMemory:
         ):
             raise MemoryIntegrityError("memory object is not a GraphLiftReceipt record")
         receipt_payload = value.get("receipt")
-        if not isinstance(receipt_payload, dict):
-            raise MemoryIntegrityError("GraphLiftReceipt payload is malformed")
+        verification = value.get("verification")
+        if not isinstance(receipt_payload, dict) or not isinstance(verification, dict):
+            raise MemoryIntegrityError("GraphLiftReceipt or verification payload is malformed")
         try:
             receipt = GraphLiftReceipt.from_dict(receipt_payload)
         except (GraphEvidenceRefused, TypeError, ValueError) as exc:
             raise MemoryIntegrityError("persisted GraphLiftReceipt failed typed validation") from exc
         if value.get("receipt_digest") != receipt.digest or not receipt.verify():
             raise MemoryIntegrityError("persisted GraphLiftReceipt digest mismatch")
+        expected_verification_fields = {
+            "schema", "verifier_spec", "verifier_digest", "graph_digest",
+            "receipt_digest", "tensor_stream_digests", "result",
+            "verification_digest",
+        }
+        verifier = GraphLiftVerifier()
+        expected_verification_digest = canonical_digest(
+            "structural-vision.graph-lift-verification-record.v1",
+            {
+                name: item
+                for name, item in verification.items()
+                if name != "verification_digest"
+            },
+        ) if set(verification) == expected_verification_fields else ""
+        if (
+            set(verification) != expected_verification_fields
+            or verification.get("schema") != "structural-vision.graph-lift-verification-event.v1"
+            or verification.get("verifier_spec") != dict(verifier.spec)
+            or verification.get("verifier_digest") != verifier.digest
+            or verification.get("graph_digest") != receipt.graph_digest
+            or verification.get("receipt_digest") != receipt.digest
+            or verification.get("result") != "PASS"
+            or verification.get("verification_digest") != expected_verification_digest
+        ):
+            raise MemoryIntegrityError("persisted graph-lift verification event is invalid")
         return receipt
 
     def put_model_ground(
