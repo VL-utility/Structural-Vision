@@ -594,11 +594,17 @@ class PersistentStructuralMemory:
             raise MemoryAdmissionError("expected_revision must be a non-negative integer")
 
         key = snapshot.memory_key
-        if expected_revision == 0:
+        history = self.history(key)
+        current_revision = history[-1].revision if history else 0
+        if expected_revision != current_revision:
+            raise MemoryConflict(
+                f"stale model-state head for {key!r}: expected {expected_revision}, current {current_revision}"
+            )
+        if current_revision == 0:
             if snapshot.position != 0 or snapshot.parent_snapshot_digest is not None:
                 raise MemoryAdmissionError("the first model-state revision must be a genesis snapshot")
         else:
-            previous = self.get_model_state(key, revision=expected_revision)
+            previous = self.get_model_state(key, revision=current_revision)
             if (
                 snapshot.position != previous.position + 1
                 or snapshot.parent_position != previous.position
@@ -662,8 +668,12 @@ class PersistentStructuralMemory:
         revision: int | None = None,
     ) -> RestoredModelState:
         """Restore a validated snapshot as page-backed tensor readers without unbounded materialization."""
-        snapshot = self.get_model_state(key, revision=revision)
-        value = self.get(key, revision=revision)
+        history = self.history(key)
+        if not history:
+            raise KeyError(key)
+        selected_revision = history[-1].revision if revision is None else revision
+        snapshot = self.get_model_state(key, revision=selected_revision)
+        value = self.get(key, revision=selected_revision)
         decoded_snapshot, receipt = self._decode_model_state_record(value, key)
         if decoded_snapshot.digest != snapshot.digest:
             raise MemoryIntegrityError("model-state revision changed during restore")
