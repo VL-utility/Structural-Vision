@@ -7,7 +7,12 @@ import pytest
 
 from structural_vision.contracts import ResourceVector
 from structural_vision.data_ground import DataGround
-from structural_vision.realization import RealizationRequest, RealizerRegistry
+from structural_vision.realization import (
+    RealizationError,
+    RealizationRequest,
+    RealizerRegistry,
+    RealizerVerificationError,
+)
 from structural_vision.vlcore import (
     MAX_VERIFIER_CELL_STEPS,
     RULE90_GROUND_SCHEMA,
@@ -72,7 +77,11 @@ def test_vl_core_native_rule90_matches_independent_stepwise_verifier(
     assert report.verifier.realizer_digest == native_realizer.spec.digest
     assert report.verification_latency_ns >= 0
     assert report.response.measured_resources.bytes_read == len(request.data_ground.data)
-    assert report.response.measured_resources.compute_ops == (
+    assert report.response.measured_resources.compute_ops == 0
+    assert report.selection.selected.estimated_resources.compute_ops == (
+        len(cells) * max(1, steps.bit_count())
+    )
+    assert report.response.receipt.metadata["estimated_compute_ops"] == (
         len(cells) * max(1, steps.bit_count())
     )
 
@@ -86,19 +95,18 @@ def test_native_rule90_registers_with_binary_identity_and_stateless_checkpoint(n
 
     altered = {**checkpoint, "library_sha256": "0" * 64}
     assert not native_realizer.validate_checkpoint(altered)
-    with pytest.raises(Exception, match="checkpoint identity mismatch"):
+    with pytest.raises(RealizationError, match="checkpoint identity mismatch"):
         native_realizer.restore(altered)
 
 
 def test_native_rule90_preflight_refuses_a_changed_intention(native_realizer):
     request = make_rule90_request([1, 0, 1, 0, 1], 3)
-    changed = {
-        **request.intention.to_dict(),
-        "task": "different-task",
-    }
     from dataclasses import replace
 
-    invalid = replace(request, intention=replace(request.intention, task=changed["task"]))
+    invalid = replace(
+        request,
+        intention=replace(request.intention, task="different-task"),
+    )
     assert not native_realizer.supports(invalid)
     assert not PythonRule90Verifier(native_realizer).supports(native_realizer.spec, invalid)
 
@@ -114,7 +122,7 @@ def test_independent_verifier_bounds_stepwise_work_before_execution(native_reali
 
     registry = RealizerRegistry()
     registry.register(native_realizer, verifier=verifier)
-    with pytest.raises(Exception, match="does not support this request/backend pair"):
+    with pytest.raises(RealizerVerificationError, match="does not support this request/backend pair"):
         registry.realize(request)
 
 
