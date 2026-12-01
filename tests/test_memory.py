@@ -355,3 +355,96 @@ def test_cache_lookup_detects_receipt_tampering(tmp_path):
     path.write_bytes(canonical_bytes(value))
     with pytest.raises(MemoryIntegrityError, match="digest mismatch"):
         get_cached_receipt(memory, identity)
+
+
+def test_ground_specs_and_receipts_have_typed_memory_round_trips(tmp_path):
+    memory = PersistentStructuralMemory(tmp_path / "memory")
+    source = SourceRef.from_bytes(b"ground source", source_id="memory-fixture", revision="r1")
+    ground = GroundSpec(
+        ground_id="persistent-ground",
+        revision="g1",
+        language="finite.v1",
+        state_space={"states": ["a", "b"]},
+        transitions=("stay",),
+        invariants=("total",),
+        observers=("parity",),
+        evidence={"source_ref": source.digest},
+    )
+    ground_revision = memory.put_ground_spec(
+        "grounds/main", ground, expected_revision=0
+    )
+    restored_ground = PersistentStructuralMemory(tmp_path / "memory").get_ground_spec(
+        "grounds/main"
+    )
+    assert restored_ground.digest == ground.digest
+    assert ground_revision.revision == 1
+
+    intention = ObserverIntention(
+        ground=ground.ref,
+        subject=source,
+        task="memory-round-trip",
+        observation={"field": "parity"},
+        coordinate_domain="finite.v1",
+        projection=("parity",),
+        action_alphabet=("stay",),
+        budget=ResourceVector(compute_ops=10),
+    )
+    receipt = ObservationReceipt(
+        source=source,
+        representation=RepresentationRef.from_payload("memory-view", "1", {"parity": [0, 1]}),
+        ground=ground.ref,
+        intention=intention,
+        realizer=RealizerSpec("memory-reference", "1", ("observe",)),
+        status=EpistemicStatus.EXACT,
+        output_digest=canonical_digest("memory-output.v1", {"classes": 2}),
+        evidence_scope="complete-finite-fixture",
+        resources=ResourceVector(compute_ops=3),
+    )
+    memory.put_receipt("receipts/one", receipt, expected_revision=0)
+    restored_receipt = PersistentStructuralMemory(tmp_path / "memory").get_receipt(
+        "receipts/one"
+    )
+    assert restored_receipt == receipt.to_dict()
+
+
+def test_typed_memory_rejects_unverified_receipt_and_wrong_record_kind(tmp_path):
+    memory = PersistentStructuralMemory(tmp_path / "memory")
+    with pytest.raises(MemoryAdmissionError, match="valid ObservationReceipt"):
+        memory.put_receipt("receipts/bad", object(), expected_revision=0)
+    memory.put("untyped", {"value": 1}, expected_revision=0)
+    with pytest.raises(MemoryIntegrityError, match="not a GroundSpec"):
+        memory.get_ground_spec("untyped")
+    with pytest.raises(MemoryIntegrityError, match="not an ObservationReceipt"):
+        memory.get_receipt("untyped")
+
+
+def test_cache_identity_also_binds_representation_identity():
+    receipt = _cache_receipt()
+    first = CacheIdentity.from_receipt(
+        receipt,
+        operation_contract={"operation": "projection"},
+        pure=True,
+        deterministic=True,
+    )
+    alternate_representation = RepresentationRef.from_payload(
+        "alternate-view", "1", {"parity": ["even", "odd"]}
+    )
+    alternate_receipt = ObservationReceipt(
+        source=receipt.source,
+        representation=alternate_representation,
+        ground=receipt.ground,
+        intention=receipt.intention,
+        realizer=receipt.realizer,
+        status=receipt.status,
+        output_digest=receipt.output_digest,
+        evidence_scope=receipt.evidence_scope,
+        resources=receipt.resources,
+    )
+    second = CacheIdentity.from_receipt(
+        alternate_receipt,
+        operation_contract={"operation": "projection"},
+        pure=True,
+        deterministic=True,
+    )
+    assert first.representation_digest != second.representation_digest
+    assert first.digest != second.digest
