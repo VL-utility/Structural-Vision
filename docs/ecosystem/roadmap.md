@@ -194,6 +194,8 @@ Use VL-I as the model-domain research source and VL-64/E-CPU/The Virtual Layer a
 
 **M6-C implementation:** `tensor_stream.py`, `f32_linear.py`, `tests/test_tensor_stream.py`, `tests/test_f32_linear.py`, `docs/tensor-streams.md`, `docs/f32-linear.md`, and `examples/f32_linear.py`. The realizer streams arbitrarily larger row-major weight matrices while bounding input, row, bias, and output working windows. Wider vectors, multi-axis tiling, other dtypes/operators, and general neural execution remain open.
 
+**M6-D storage implementation:** `model_state.py`, typed methods in `memory.py`, `tests/test_model_state.py`, `docs/model-state.md`, and `examples/model_state_roundtrip.py`. State bytes, receipt identity, and causal position lineage are durable; model-specific transition capture and resumed-output parity remain open.
+
 **M6-D storage implementation:** `model_state.py`, the typed state methods in `memory.py`, `tests/test_model_state.py`, `docs/model-state.md`, and `examples/model_state_roundtrip.py`. The store preserves typed state bytes and lineage; model-specific causal transition correctness and resumed-output parity remain unimplemented.
 
 ## M7 — Unified workbench and release discipline
