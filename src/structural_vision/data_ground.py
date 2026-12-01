@@ -315,12 +315,28 @@ class DataGroundEnvelope:
     SCHEMA = "structural-vision.data-ground-envelope.v1"
 
     def __post_init__(self) -> None:
+        if not isinstance(self.source, SourceRef):
+            raise DataGroundRefused("DataGroundEnvelope requires a SourceRef")
+        if type(self.byte_length) is not int or self.byte_length < 0 or self.byte_length > MAX_WINDOW:
+            raise DataGroundRefused("envelope byte_length is outside the finite window")
         views = dict(self.candidate_views)
         if any(name != view.lens.kind for name, view in views.items()):
             raise DataGroundRefused("candidate view keys must match their lens kind")
         if self.interpretation_selected is not None and self.interpretation_selected not in views:
             raise DataGroundRefused("selected interpretation must be a candidate view")
-        object.__setattr__(self, "candidate_views", MappingProxyType(dict(sorted(views.items()))))
+        frozen_views = MappingProxyType(dict(sorted(views.items())))
+        object.__setattr__(self, "candidate_views", frozen_views)
+        expected = canonical_digest(
+            self.SCHEMA,
+            {
+                "source": self.source.to_dict(),
+                "byte_length": self.byte_length,
+                "candidate_views": {name: view.digest for name, view in frozen_views.items()},
+                "interpretation_selected": self.interpretation_selected,
+            },
+        )
+        if self.envelope_digest != expected:
+            raise DataGroundRefused("envelope_digest does not match its candidate views")
 
     def to_dict(self) -> dict[str, Any]:
         return {
