@@ -151,6 +151,8 @@ def test_graph_lift_receipt_round_trips_through_typed_structural_memory(tmp_path
     revision = memory.put_graph_lift_receipt(
         "models/evidence-dense/graph-lifts/main",
         receipt,
+        graph=graph,
+        streams=streams,
         expected_revision=0,
     )
     assert revision.revision == 1
