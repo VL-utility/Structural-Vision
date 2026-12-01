@@ -317,12 +317,18 @@ def test_verifier_registry_checkpoint_is_preflighted_before_any_restore():
 
 def test_verifier_registration_rejects_a_different_realizer_identity():
     first = PythonFiniteObserverRealizer()
-    second = WrongRequestDigestRealizer()
+    second = PythonFiniteObserverRealizer()
+    second._spec = RealizerSpec(
+        "structural-vision.python-finite-observer-other",
+        "1",
+        (PythonFiniteObserverRealizer.OPERATION,),
+        numerical_semantics="exact-discrete",
+        evidence_tier="local",
+    )
     registry = RealizerRegistry()
-    registry.register(first)
     verifier = PythonFiniteObserverVerifier(second)
     with pytest.raises(ContractError, match="not bound"):
-        registry.register_verifier(verifier)
+        registry.register(first, verifier=verifier)
 
 
 class PartitionCorruptingRealizer(PythonFiniteObserverRealizer):
