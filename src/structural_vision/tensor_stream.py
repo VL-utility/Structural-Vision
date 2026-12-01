@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from bisect import bisect_right
+from dataclasses import dataclass, field
 import hashlib
 import math
 import struct
@@ -10,7 +11,7 @@ from typing import Any, Iterator
 
 from .contracts import ContractError, SourceScope, canonical_digest
 from .data_ground import DataGround, MAX_WINDOW
-from .model_ground import SafetensorsHeader
+from .model_ground import SafetensorsHeader, TensorDescriptor
 
 
 TENSOR_STREAM_SCHEMA = "structural-vision.tensor-window-stream.v1"
@@ -32,6 +33,7 @@ class TensorWindowStream:
     header: SafetensorsHeader
     tensor_name: str
     windows: tuple[DataGround, ...]
+    window_offsets: tuple[int, ...] = field(init=False, repr=False, compare=False)
 
     SCHEMA = TENSOR_STREAM_SCHEMA
 
@@ -106,7 +108,13 @@ class TensorWindowStream:
             )
         if descriptor.byte_length == 0 and segments:
             raise TensorStreamRefused("zero-byte tensors use an empty window sequence")
-        object.__setattr__(self, "windows", tuple(item[2] for item in segments))
+        ordered_windows = tuple(item[2] for item in segments)
+        object.__setattr__(self, "windows", ordered_windows)
+        object.__setattr__(
+            self,
+            "window_offsets",
+            tuple(window.source.locator["tensor_range_offset"] for window in ordered_windows),
+        )
 
     @property
     def descriptor(self) -> TensorDescriptor:
@@ -174,9 +182,13 @@ class TensorWindowStream:
 
         end = offset + length
         result = bytearray()
-        for window in self.windows:
-            window_start = window.source.locator["tensor_range_offset"]
+        window_index = max(0, bisect_right(self.window_offsets, offset) - 1)
+        for index in range(window_index, len(self.windows)):
+            window = self.windows[index]
+            window_start = self.window_offsets[index]
             window_end = window_start + len(window.data)
+            if window_start >= end:
+                break
             overlap_start = max(offset, window_start)
             overlap_end = min(end, window_end)
             if overlap_start < overlap_end:
