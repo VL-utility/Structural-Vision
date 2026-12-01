@@ -388,7 +388,7 @@ class BF16LinearRealizer:
         self.plan = plan
         self._spec = RealizerSpec(
             "structural-vision.python-bf16-linear-candidate",
-            "2",
+            "1",
             (BF16_LINEAR_OPERATION,),
             numerical_semantics="binary64-fsum-candidate-then-bfloat16",
             evidence_tier="local",
@@ -516,14 +516,14 @@ class BF16LinearVerifier:
 
     def __init__(self, plan: BF16LinearPlan, realizer: BF16LinearRealizer) -> None:
         if not isinstance(plan, BF16LinearPlan) or not isinstance(realizer, BF16LinearRealizer):
-            raise ContractError("verifier requires an BF16LinearPlan and BF16LinearRealizer")
+            raise ContractError("verifier requires a BF16LinearPlan and BF16LinearRealizer")
         if realizer.plan.digest != plan.digest:
             raise ContractError("verifier plan must match the realizer plan")
         self.plan = plan
         self._realizer_spec = realizer.spec
         self._spec = VerifierSpec(
             verifier_id="structural-vision.python-bf16-linear-exact-rational-verifier",
-            revision="2",
+            revision="1",
             realizer_digest=realizer.spec.digest,
             capabilities=(BF16_LINEAR_OPERATION,),
         )
@@ -583,7 +583,12 @@ class BF16LinearVerifier:
                 return False
             if response.output_digest != canonical_digest(BF16_LINEAR_OUTPUT_DOMAIN, expected_payload):
                 return False
-            if response.receipt.representation.digest != self.plan.representation(request).digest:
+            if (
+                response.receipt.source.digest != request.data_ground.source.digest
+                or response.receipt.intention.digest != request.intention.digest
+                or response.receipt.realizer.digest != response.realizer.digest
+                or response.receipt.representation.digest != self.plan.representation(request).digest
+            ):
                 return False
             if response.receipt.status is not EpistemicStatus.BOUNDED:
                 return False
