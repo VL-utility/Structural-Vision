@@ -116,7 +116,7 @@ Converge E-CPU Structural Memory and The Virtual Layer's persistent storage mech
 - [x] CAS conflict and stale-write refusal.
 - [x] Content-addressed page corruption, manifest-length, and range checks.
 - [x] Cached result reused only under an identical source, representation, intention, Ground, realizer, operation contract, and evidence scope.
-- [ ] Full end-to-end operation receipts for memory bytes, disk I/O, and recovery work (page-level counters are present).
+- [x] Add measured, digest-bound operation receipts for application-visible page/object/journal/checkpoint bytes and I/O operations, journal replay, object/checkpoint verification, and recovery work. Physical device-sector I/O and memory high-water allocation remain outside this accounting boundary.
 
 **Implementation:** `storage.py`, `memory.py`, `cache.py`, `tests/test_memory.py`, and `tests/test_memory_crash_recovery.py`. The crash-boundary validation is documented in [Durable structural memory](../memory.md).
 
