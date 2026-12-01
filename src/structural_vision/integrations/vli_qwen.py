@@ -614,6 +614,8 @@ class QwenCausalHeadSetAdapter:
     def _validate_heads(self, heads: Mapping[int, Any], trained_ground: Mapping[str, Any]) -> tuple[dict[int, Any], dict[str, Any], int]:
         if not isinstance(heads, Mapping) or set(heads) != set(self.head_ids):
             raise QwenStateAdapterRefused("native head mapping does not match the adapter's declared head IDs")
+        if not isinstance(trained_ground, Mapping):
+            raise ContractError("trained_ground must be the native VL-I Ground mapping")
         ground = _validate_trained_ground(
             trained_ground,
             model_id=str(trained_ground.get("model", "")),
@@ -846,6 +848,17 @@ class QwenCausalHeadSetAdapter:
             raise QwenStateAdapterRefused("Qwen head-set tensor pages failed verification") from exc
 
         cursor = thaw_json(snapshot.cursor)
+        receipt = thaw_json(restored.receipt)
+        intention = receipt.get("intention", {})
+        if (
+            receipt.get("output_digest") != snapshot.state_payload_digest
+            or receipt.get("receipt_digest") != snapshot.observation_receipt_digest
+            or intention.get("task") != "model-state.capture.v1"
+            or intention.get("subject", {}).get("content_digest") != snapshot.input_prefix_digest
+            or intention.get("observation", {}).get("runtime_cursor") != cursor
+            or intention.get("ground", {}).get("spec_digest") != snapshot.model_ground_digest
+        ):
+            raise QwenStateAdapterRefused("restored head-set receipt does not bind the exact cursor and tensor payload")
         required = {
             "runtime_family", "native_checkpoint_schema", "native_model", "native_revision",
             "native_ground_digest", "index_sha256", "index_ground_digest",
