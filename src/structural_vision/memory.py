@@ -10,9 +10,11 @@ import threading
 from typing import Any, Mapping
 
 from .contracts import (
+    EpistemicStatus,
     GroundRef,
     GroundSpec,
     ObservationReceipt,
+    ObserverIntention,
     RealizerSpec,
     canonical_bytes,
     canonical_digest,
@@ -518,6 +520,11 @@ class PersistentStructuralMemory:
         intention = receipt.get("intention")
         if not all(isinstance(item, dict) for item in (ground, realizer, intention)):
             raise MemoryIntegrityError("model-state receipt lacks Ground, realizer, or intention identity")
+        if not all(
+            isinstance(intention.get(field), dict)
+            for field in ("ground", "subject", "observation")
+        ):
+            raise MemoryIntegrityError("model-state intention subcontracts are malformed")
         if (
             canonical_digest(GroundRef.SCHEMA, ground) != snapshot.model_ground_digest
             or canonical_digest(RealizerSpec.SCHEMA, realizer) != snapshot.realizer_digest
