@@ -145,6 +145,33 @@ class ArchitectureNodeRequirement:
     def digest(self) -> str:
         return canonical_digest(self.SCHEMA, self.to_dict())
 
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any]) -> "ArchitectureNodeRequirement":
+        expected = {
+            "schema", "requirement_id", "operation_aliases", "minimum_matches",
+            "distinct_attribute", "minimum_distinct_values",
+            "allowed_distinct_attribute_values", "require_graph_input_edge",
+            "graph_input_attribute", "minimum_distinct_graph_inputs",
+        }
+        if not isinstance(payload, Mapping) or set(payload) != expected:
+            raise ArchitectureFamilyRefused("architecture node requirement fields are invalid")
+        if payload["schema"] != cls.SCHEMA:
+            raise ArchitectureFamilyRefused("unsupported architecture node requirement schema")
+        requirement = cls(
+            requirement_id=payload["requirement_id"],
+            operation_aliases=tuple(payload["operation_aliases"]),
+            minimum_matches=payload["minimum_matches"],
+            distinct_attribute=payload["distinct_attribute"],
+            minimum_distinct_values=payload["minimum_distinct_values"],
+            allowed_distinct_attribute_values=tuple(payload["allowed_distinct_attribute_values"]),
+            require_graph_input_edge=payload["require_graph_input_edge"],
+            graph_input_attribute=payload["graph_input_attribute"],
+            minimum_distinct_graph_inputs=payload["minimum_distinct_graph_inputs"],
+        )
+        if requirement.to_dict() != dict(payload):
+            raise ArchitectureFamilyRefused("architecture node requirement is not canonically normalized")
+        return requirement
+
 
 @dataclass(frozen=True, slots=True)
 class ArchitectureFamilyContract:
@@ -201,6 +228,37 @@ class ArchitectureFamilyContract:
     @property
     def digest(self) -> str:
         return canonical_digest(self.SCHEMA, self.to_dict())
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any]) -> "ArchitectureFamilyContract":
+        expected = {
+            "schema", "family_id", "revision", "config_claims", "requirements",
+            "description", "minimum_parameter_values", "claim_field",
+        }
+        if not isinstance(payload, Mapping) or set(payload) != expected:
+            raise ArchitectureFamilyRefused("architecture family contract fields are invalid")
+        if payload["schema"] != cls.SCHEMA:
+            raise ArchitectureFamilyRefused("unsupported architecture family contract schema")
+        try:
+            contract = cls(
+                family_id=payload["family_id"],
+                revision=payload["revision"],
+                config_claims=tuple(payload["config_claims"]),
+                requirements=tuple(
+                    ArchitectureNodeRequirement.from_dict(item)
+                    for item in payload["requirements"]
+                ),
+                description=payload["description"],
+                minimum_parameter_values=payload["minimum_parameter_values"],
+                claim_field=payload["claim_field"],
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            if isinstance(exc, ArchitectureFamilyRefused):
+                raise
+            raise ArchitectureFamilyRefused("architecture family contract could not be reconstructed") from exc
+        if contract.to_dict() != dict(payload):
+            raise ArchitectureFamilyRefused("architecture family contract is not canonically normalized")
+        return contract
 
 
 @dataclass(frozen=True, slots=True)
@@ -468,7 +526,6 @@ def _graph_output_ancestor_nodes(graph: NeuralGraphSpec) -> frozenset[str]:
         for node in graph.nodes
         for output_id in node.outputs
     }
-    node_by_id = {node.node_id: node for node in graph.nodes}
     pending = list(graph.graph_outputs)
     visited_values: set[str] = set()
     visited_nodes: set[str] = set()
@@ -565,7 +622,8 @@ def _requirement_satisfied(
             nodes[node_id].attributes.get(requirement.graph_input_attribute)
             for node_id in node_ids
             if (
-                nodes[node_id].attributes.get(requirement.graph_input_attribute) in graph_inputs
+                type(nodes[node_id].attributes.get(requirement.graph_input_attribute)) is str
+                and nodes[node_id].attributes.get(requirement.graph_input_attribute) in graph_inputs
                 and nodes[node_id].attributes.get(requirement.graph_input_attribute) in nodes[node_id].inputs
             )
         }
