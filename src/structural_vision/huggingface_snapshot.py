@@ -22,7 +22,6 @@ from .contracts.canonical import thaw_json
 from .memory import (
     MemoryConflict,
     MemoryIntegrityError,
-    MemoryRevision,
     PersistentStructuralMemory,
 )
 from .model_ground import ModelGroundRefused, ModelGroundSpec, SafetensorsHeader
@@ -44,6 +43,7 @@ MAX_INDEX_BYTES = 64 * 1024 * 1024
 MAX_TOKENIZER_FILE_BYTES = 512 * 1024 * 1024
 MAX_AUXILIARY_FILE_BYTES = 128 * 1024 * 1024
 MAX_TOTAL_METADATA_BYTES = 1024 * 1024 * 1024
+MAX_TOTAL_HEADER_BYTES = 512 * 1024 * 1024
 MAX_SHARDS = 2048
 _COMMIT_SHA = re.compile(r"^[0-9a-f]{40}$")
 _HEX = frozenset("0123456789abcdef")
@@ -243,8 +243,11 @@ class PinnedHuggingFaceSnapshotCapture:
             + sum(len(item.data) for item in auxiliaries)
             + (0 if self.index_file is None else len(self.index_file.data))
         )
+        total_header_bytes = sum(len(item.header_prefix) for item in shards)
         if total_metadata_bytes > MAX_TOTAL_METADATA_BYTES:
             raise HuggingFaceSnapshotRefused("complete snapshot metadata exceeds the 1 GiB import bound")
+        if total_header_bytes > MAX_TOTAL_HEADER_BYTES:
+            raise HuggingFaceSnapshotRefused("aggregate Safetensors header captures exceed the 512 MiB import bound")
         object.__setattr__(self, "shards", tuple(sorted(shards, key=lambda item: item.file_path)))
         object.__setattr__(self, "tokenizer_files", tuple(sorted(tokenizers, key=lambda item: item.file_path)))
         object.__setattr__(self, "auxiliary_files", tuple(sorted(auxiliaries, key=lambda item: item.file_path)))
@@ -519,6 +522,10 @@ class PinnedHuggingFaceSnapshotReceipt:
             _require_digest(value, label)
         artifacts = tuple(self.artifact_refs)
         shards = tuple(self.shard_headers)
+        if artifacts != tuple(sorted(artifacts, key=lambda item: (item.role, item.file_path))):
+            raise HuggingFaceSnapshotRefused("snapshot artifacts are not in canonical role/path order")
+        if shards != tuple(sorted(shards, key=lambda item: item.file_path)):
+            raise HuggingFaceSnapshotRefused("snapshot shard headers are not in canonical path order")
         if not artifacts or any(not isinstance(item, HuggingFaceSnapshotArtifactRef) for item in artifacts):
             raise HuggingFaceSnapshotRefused("snapshot receipt requires complete metadata artifact references")
         if not shards or any(not isinstance(item, HuggingFaceShardHeaderRef) for item in shards):
@@ -599,6 +606,7 @@ class PinnedHuggingFaceSnapshotReceipt:
     def payload_dict(self) -> dict[str, Any]:
         return {
             **self.snapshot_identity_payload(),
+            "schema": self.SCHEMA,
             "artifact_refs": [item.to_dict() for item in self.artifact_refs],
             "snapshot_digest": self.snapshot_digest,
             "complete_metadata_files": True,
@@ -689,14 +697,52 @@ class PinnedHuggingFaceSnapshotReceipt:
                 or model_ground.revision != self.revision
             ):
                 return False
+            artifact_bytes: dict[str, bytes] = {}
             for artifact in self.artifact_refs:
                 data = memory.load_blob(artifact.blob_ref)
+                actual_digest = hashlib.sha256(data).hexdigest()
                 if (
                     len(data) != artifact.byte_length
-                    or hashlib.sha256(data).hexdigest() != artifact.content_sha256
-                    or artifact.source_ref.content_digest != hashlib.sha256(data).hexdigest()
+                    or actual_digest != artifact.content_sha256
+                    or artifact.source_ref.content_digest != actual_digest
                 ):
                     return False
+                artifact_bytes[artifact.file_path] = data
+
+            config_artifacts = [item for item in self.artifact_refs if item.role == "config"]
+            if len(config_artifacts) != 1:
+                return False
+            config_artifact = config_artifacts[0]
+            config = _parse_config(artifact_bytes[config_artifact.file_path])
+            tokenizer_artifacts = [item for item in self.artifact_refs if item.role == "tokenizer"]
+            auxiliary_artifacts = [item for item in self.artifact_refs if item.role == "auxiliary"]
+            index_artifacts = [item for item in self.artifact_refs if item.role == "index"]
+            if len(index_artifacts) > 1:
+                return False
+            expected_architecture: dict[str, Any] = {
+                "schema": HF_CONFIG_ARCHITECTURE_SCHEMA,
+                "model_type": config["model_type"],
+                "architectures": config.get("architectures", []),
+                "config": config,
+                "config_source_ref": config_artifact.source_ref.to_dict(),
+                "tokenizer_source_refs": [
+                    item.source_ref.to_dict() for item in tokenizer_artifacts
+                ],
+                "auxiliary_source_refs": [
+                    item.source_ref.to_dict() for item in auxiliary_artifacts
+                ],
+                "index_source_ref": (
+                    None if not index_artifacts
+                    else index_artifacts[0].source_ref.to_dict()
+                ),
+                "weight_map_digest": self.weight_map_digest,
+                "weight_map_count": self.weight_map_count,
+                "repository_origin_authenticated": False,
+            }
+            if "architecture_family" in config:
+                expected_architecture["architecture_family"] = config["architecture_family"]
+            if thaw_json(model_ground.architecture) != expected_architecture:
+                return False
 
             parsed_headers: list[SafetensorsHeader] = []
             for shard in self.shard_headers:
@@ -719,18 +765,24 @@ class PinnedHuggingFaceSnapshotReceipt:
                     return False
                 parsed_headers.append(header)
 
+            actual_tensor_bytes = sum(
+                descriptor.byte_length
+                for header in parsed_headers
+                for descriptor in header.tensors.values()
+            )
+            if actual_tensor_bytes != self.tensor_payload_byte_length:
+                return False
             reconstructed = ModelGroundSpec.from_headers(
                 model_id=self.model_id,
                 revision=self.revision,
-                architecture=thaw_json(model_ground.architecture),
+                architecture=expected_architecture,
                 headers=tuple(parsed_headers),
             )
             if reconstructed.digest != model_ground.digest:
                 return False
 
-            index_refs = [item for item in self.artifact_refs if item.role == "index"]
-            if index_refs:
-                index_bytes = memory.load_blob(index_refs[0].blob_ref)
+            if index_artifacts:
+                index_bytes = artifact_bytes[index_artifacts[0].file_path]
                 index = _parse_index(index_bytes)
                 weight_map = index["weight_map"]
                 if (
@@ -741,6 +793,8 @@ class PinnedHuggingFaceSnapshotReceipt:
                     return False
                 total_size = index.get("metadata", {}).get("total_size")
                 if total_size != self.index_total_size:
+                    return False
+                if total_size is not None and total_size != actual_tensor_bytes:
                     return False
             elif len(parsed_headers) > 1 or self.index_artifact_digest is not None:
                 return False
