@@ -21,6 +21,7 @@ from structural_vision import (
 from structural_vision.integrations.vli_qwen import (
     QWEN_CAUSAL_CHECKPOINT_SCHEMA,
     QWEN_CAUSAL_HEAD_SCHEMA,
+    QwenCausalHeadSetAdapter,
     QwenCausalStateAdapter,
     QwenStateAdapterRefused,
     _native_digest,
@@ -356,3 +357,119 @@ def test_native_qwen_checkpoint_digest_tampering_is_refused_before_storage(tmp_p
     )
     with pytest.raises(MemoryIntegrityError, match="intention"):
         memory.put_model_state(forged, receipt, expected_revision=0)
+
+
+class FailingNativeQwenHead(FakeNativeQwenHead):
+    def next(self, nav, hidden, row_witness, *, expected_head):
+        if self.head_id == 1:
+            raise RuntimeError("injected second-head transition failure")
+        return super().next(nav, hidden, row_witness, expected_head=expected_head)
+
+
+def test_qwen_head_set_is_one_atomic_snapshot_and_resumes_all_heads(tmp_path):
+    root = tmp_path / "head-set-memory"
+    memory = PersistentStructuralMemory(root)
+    model, graph = model_and_graph()
+    adapter = QwenCausalHeadSetAdapter(head_ids=(0, 1))
+    heads = {
+        0: FakeNativeQwenHead(NATIVE_GROUND, head=0),
+        1: FakeNativeQwenHead(NATIVE_GROUND, head=1),
+    }
+    genesis, genesis_receipt = adapter.capture(
+        heads,
+        trained_ground=NATIVE_GROUND,
+        model_ground=model,
+        graph=graph,
+        input_prefix=input_prefix(0),
+        sequence_id="qwen-head-set-01",
+        page_store=memory.pages,
+    )
+    assert len(genesis.tensors) == 4
+    assert genesis.cursor["head_ids"] == [0, 1]
+    assert genesis.cursor["coverage"] == "declared_head_subset"
+    memory.put_model_state(genesis, genesis_receipt, expected_revision=0)
+
+    # Stage the token step on clones. The original heads remain at position zero.
+    staged, first_results = adapter.advance_transactionally(
+        heads,
+        native_head_type=FakeNativeQwenHead,
+        trained_ground=NATIVE_GROUND,
+        nav=FakeNav(),
+        hidden=[0.125] * 5120,
+        row_witness={"token_id": 17, "embedding_sha256": "5" * 64},
+    )
+    assert set(first_results) == {0, 1}
+    assert all(head.position == 0 for head in heads.values())
+    assert all(head.position == 1 for head in staged.values())
+
+    second_snapshot, second_receipt = adapter.capture(
+        staged,
+        trained_ground=NATIVE_GROUND,
+        model_ground=model,
+        graph=graph,
+        input_prefix=input_prefix(1),
+        sequence_id="qwen-head-set-01",
+        page_store=memory.pages,
+        parent=genesis,
+    )
+    memory.put_model_state(second_snapshot, second_receipt, expected_revision=1)
+
+    restored_memory = PersistentStructuralMemory(root)
+    restored_state = restored_memory.restore_model_state(second_snapshot.memory_key)
+    resumed = adapter.restore(
+        restored_state,
+        native_head_type=FakeNativeQwenHead,
+        trained_ground=NATIVE_GROUND,
+    )
+    assert set(resumed) == {0, 1}
+    assert all(
+        resumed[head_id].checkpoint() == staged[head_id].checkpoint()
+        for head_id in (0, 1)
+    )
+
+    parity = adapter.compare_next_step(
+        staged,
+        resumed,
+        native_head_type=FakeNativeQwenHead,
+        trained_ground=NATIVE_GROUND,
+        uninterrupted_nav=FakeNav(),
+        resumed_nav=FakeNav(),
+        hidden=[0.25] * 5120,
+        row_witness={"token_id": 23, "embedding_sha256": "6" * 64},
+    )
+    assert parity["status"] == "PASS"
+    assert parity["head_ids"] == [0, 1]
+    assert parity["all_outputs_and_next_states_equal"] is True
+    assert restored_memory.verify()["status"] == "PASS"
+
+
+def test_qwen_head_set_transition_failure_does_not_mutate_live_heads():
+    adapter = QwenCausalHeadSetAdapter(head_ids=(0, 1))
+    heads = {
+        0: FailingNativeQwenHead(NATIVE_GROUND, head=0),
+        1: FailingNativeQwenHead(NATIVE_GROUND, head=1),
+    }
+    before = {head_id: head.checkpoint() for head_id, head in heads.items()}
+    with pytest.raises(RuntimeError, match="second-head"):
+        adapter.advance_transactionally(
+            heads,
+            native_head_type=FailingNativeQwenHead,
+            trained_ground=NATIVE_GROUND,
+            nav=FakeNav(),
+            hidden=[0.125] * 5120,
+            row_witness={"token_id": 17, "embedding_sha256": "5" * 64},
+        )
+    assert {head_id: head.checkpoint() for head_id, head in heads.items()} == before
+
+
+def test_qwen_head_set_requires_exact_declared_head_coverage():
+    adapter = QwenCausalHeadSetAdapter(head_ids=(0, 1))
+    heads = {0: FakeNativeQwenHead(NATIVE_GROUND, head=0)}
+    with pytest.raises(QwenStateAdapterRefused, match="declared head IDs"):
+        adapter._validate_heads(heads, NATIVE_GROUND)
+
+
+def test_default_qwen_head_set_explicitly_covers_all_48_value_heads():
+    adapter = QwenCausalHeadSetAdapter()
+    assert adapter.is_complete_48_head_set is True
+    assert adapter.head_ids == tuple(range(48))
