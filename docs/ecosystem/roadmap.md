@@ -165,7 +165,7 @@ Use VL-I as the model-domain research source and VL-64/E-CPU/The Virtual Layer a
 - [x] Keep unknown dtype ranges addressable while marking numerical interpretation unresolved.
 - [x] Convert supplied bounded tensor windows into `OBSERVED_RANGE` DataGround objects; verified-range scope is reserved for acquisitions with inclusion/authenticity evidence.
 - [x] Persist ModelGroundSpec records and tensor windows through Structural Memory CAS pages.
-- [ ] Add migration/import adapters for pinned Hugging Face config, tokenizer, index, and multi-shard snapshot records.
+- [x] Add an offline commit-pinned Hugging Face snapshot importer for config, tokenizer, auxiliary metadata, Safetensors indexes, and multi-shard header captures; reconcile every index tensor-to-shard mapping against parsed headers and persist complete metadata/header evidence in CAS.
 
 ### M6-B — Neural architecture Grounds
 
@@ -197,7 +197,7 @@ Use VL-I as the model-domain research source and VL-64/E-CPU/The Virtual Layer a
 - [ ] Add description-native generative Grounds as a distinct experiment family from source-checkpoint fidelity.
 - [ ] Measure generation quality, exactness, latency, memory, bytes read, arithmetic work, and recovery together.
 
-**M6-A implementation:** `model_ground.py`, `memory.py`, `tests/test_model_ground.py`, `docs/model-grounds.md`, and `examples/model_ground.py`.
+**M6-A implementation:** `model_ground.py`, `huggingface_snapshot.py`, `memory.py`, `tests/test_model_ground.py`, `tests/test_huggingface_snapshot.py`, `docs/model-grounds.md`, `examples/model_ground.py`, and `examples/huggingface_snapshot_import.py`.
 
 **M6-B implementation:** `neural_graph.py`, `architecture_families.py`, `graph_evidence.py`, typed graph-lift receipt methods in `memory.py`, `tests/test_neural_graph.py`, `tests/test_architecture_families.py`, `tests/test_graph_evidence.py`, `docs/neural-graphs.md`, `examples/neural_graph.py`, and `examples/graph_lift_evidence.py`.
 
