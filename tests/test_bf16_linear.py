@@ -512,3 +512,106 @@ def test_tiled_bf16_linear_streams_weight_matrix_larger_than_one_window():
     output_bytes = bytes.fromhex(report.response.output_payload["values_le_hex"])
     assert len(weight_bytes) > MAX_WINDOW
     assert output_bytes == struct.pack(f"<{output_features}H", *([0x4020] * output_features))
+
+
+def test_exact_verifier_rejects_binary64_candidate_on_a_bf16_midpoint_plus_tiny_term():
+    # Exact dot product = 1 + 2^-8 + 2^-266, just above the midpoint
+    # between BF16 1.0 (even) and the next representable value.
+    # Binary64 summation loses 2^-266 at that scale and lands on the midpoint.
+    weights = struct.pack("<3H", 0x3F80, 0x3B80, 0x0001)
+    header_value = {
+        "projection.weight": {
+            "dtype": "BF16",
+            "shape": [1, 3],
+            "data_offsets": [0, 6],
+        }
+    }
+    header_json = json.dumps(header_value, separators=(",", ":")).encode("utf-8")
+    header_length = ((len(header_json) + 7) // 8) * 8
+    prefix = header_length.to_bytes(8, "little") + header_json + b" " * (
+        header_length - len(header_json)
+    )
+    header = SafetensorsHeader.from_prefix(
+        prefix,
+        model_id="example/bf16-midpoint",
+        revision="pinned-midpoint-r1",
+        file_path="model.safetensors",
+        file_size=8 + header_length + len(weights),
+    )
+    stream = assemble_tensor_windows(
+        header,
+        "projection.weight",
+        (header.tensor_range_ground("projection.weight", weights),),
+    )
+    model = ModelGroundSpec.from_headers(
+        model_id="example/bf16-midpoint",
+        revision="pinned-midpoint-r1",
+        architecture={"model_type": "dense-fixture"},
+        headers=(header,),
+    )
+    graph = NeuralGraphSpec(
+        model_ground=model,
+        values={
+            "x": NeuralValueSpec("x", "BF16", (3,), "input"),
+            "W": NeuralValueSpec(
+                "W", "BF16", (1, 3), "parameter",
+                tensor_descriptor_digest=header.tensor("projection.weight").digest,
+            ),
+            "y": NeuralValueSpec(
+                "y", "BF16", (1,), "activation", producer_node="projection"
+            ),
+        },
+        nodes=(
+            NeuralOperatorNode(
+                node_id="projection",
+                operation="linear",
+                semantics_id=BF16_LINEAR_SEMANTICS,
+                semantics_status="declared",
+                inputs=("x", "W"),
+                outputs=("y",),
+                attributes={"transpose": False},
+            ),
+        ),
+        graph_inputs=("x",),
+        graph_outputs=("y",),
+    )
+    plan = BF16LinearPlan(graph, "projection", stream)
+    input_data = DataGround.from_bytes(
+        struct.pack("<3H", 0x3F80, 0x3F80, 0x0001),
+        source_id="example:bf16-midpoint-input",
+        revision="input-r1",
+    )
+    request = RealizationRequest(
+        BF16_LINEAR_OPERATION,
+        input_data,
+        ObserverIntention(
+            ground=model.ref,
+            subject=input_data.source,
+            task=BF16_LINEAR_OPERATION,
+            observation=plan.observation(),
+            coordinate_domain="tensor-vector.bf16.v1",
+            projection=("y",),
+            budget=ResourceVector(
+                latency_ns=10_000_000_000,
+                compute_ops=100,
+                memory_bytes=100_000,
+                bytes_read=100_000,
+                verification_ops=100,
+            ),
+        ),
+    )
+    realizer = BF16LinearRealizer(plan)
+    verifier = BF16LinearVerifier(plan, realizer)
+    candidate = realizer.execute(request)
+    exact = Fraction(1, 1) + Fraction(1, 1 << 8) + Fraction(1, 1 << 266)
+
+    assert fraction_to_bf16_bits(exact) == 0x3F81
+    assert bytes.fromhex(candidate.output_payload["values_le_hex"]) == struct.pack(
+        "<H", 0x3F80
+    )
+    assert not verifier.verify(request, candidate)
+
+    registry = RealizerRegistry()
+    registry.register(realizer, verifier=verifier)
+    with pytest.raises(RealizerVerificationError, match="rejected"):
+        registry.realize(request)
