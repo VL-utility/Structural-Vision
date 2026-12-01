@@ -203,6 +203,55 @@ class MemoryOperationReceipt:
     def to_dict(self) -> dict[str, Any]:
         return {**self.payload_dict(), "receipt_digest": self.receipt_digest}
 
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any]) -> "MemoryOperationReceipt":
+        """Reconstruct and validate a serialized operation receipt."""
+        expected_fields = {
+            "schema", "operation", "status", "resources", "io", "recovery",
+            "result_digest", "error_type", "receipt_digest",
+        }
+        if not isinstance(payload, Mapping) or set(payload) != expected_fields:
+            raise MemoryIntegrityError("memory operation receipt fields are invalid")
+        if payload.get("schema") != cls.SCHEMA:
+            raise MemoryIntegrityError("unsupported memory operation receipt schema")
+
+        resource_payload = payload.get("resources")
+        if not isinstance(resource_payload, Mapping) or set(resource_payload) != set(ResourceVector.__dataclass_fields__):
+            raise MemoryIntegrityError("memory operation resource vector is malformed")
+        try:
+            resources = ResourceVector(**dict(resource_payload))
+            io_payload = payload.get("io")
+            io_fields = set(MemoryIOCost.__dataclass_fields__)
+            io_expected = io_fields | {"bytes_read", "bytes_written", "disk_read_ops", "disk_write_ops"}
+            if not isinstance(io_payload, Mapping) or set(io_payload) != io_expected:
+                raise MemoryIntegrityError("memory operation I/O costs are malformed")
+            io = MemoryIOCost(**{name: io_payload[name] for name in io_fields})
+            if io.to_dict() != dict(io_payload):
+                raise MemoryIntegrityError("memory operation I/O totals do not match their components")
+
+            recovery_payload = payload.get("recovery")
+            recovery_fields = set(MemoryRecoveryCost.__dataclass_fields__)
+            recovery_expected = recovery_fields | {"recovery_ops"}
+            if not isinstance(recovery_payload, Mapping) or set(recovery_payload) != recovery_expected:
+                raise MemoryIntegrityError("memory recovery costs are malformed")
+            recovery = MemoryRecoveryCost(**{name: recovery_payload[name] for name in recovery_fields})
+            if recovery.to_dict() != dict(recovery_payload):
+                raise MemoryIntegrityError("memory recovery total does not match its components")
+            return cls(
+                operation=payload["operation"],
+                status=payload["status"],
+                resources=resources,
+                io=io,
+                recovery=recovery,
+                result_digest=payload["result_digest"],
+                error_type=payload["error_type"],
+                receipt_digest=payload["receipt_digest"],
+            )
+        except (TypeError, ValueError, KeyError) as exc:
+            if isinstance(exc, MemoryIntegrityError):
+                raise
+            raise MemoryIntegrityError("memory operation receipt cannot be reconstructed") from exc
+
     def verify(self) -> bool:
         return self.receipt_digest == canonical_digest(self.SCHEMA, self.payload_dict())
 
@@ -757,6 +806,45 @@ class PersistentStructuralMemory:
         return receipt
 
     @staticmethod
+    def put_operation_receipt(
+        self,
+        key: str,
+        receipt: MemoryOperationReceipt,
+        *,
+        expected_revision: int,
+    ) -> MemoryRevision:
+        """Persist a measured memory-operation receipt as an immutable revision."""
+        if not isinstance(receipt, MemoryOperationReceipt) or not receipt.verify():
+            raise MemoryAdmissionError("put_operation_receipt requires a valid MemoryOperationReceipt")
+        value = {
+            "schema": "structural-vision.memory-operation-receipt-record.v1",
+            "receipt": receipt.to_dict(),
+            "receipt_digest": receipt.receipt_digest,
+        }
+        return self.put(key, value, expected_revision=expected_revision)
+
+    def get_operation_receipt(
+        self,
+        key: str,
+        *,
+        revision: int | None = None,
+    ) -> MemoryOperationReceipt:
+        """Load and fully reconstruct a persisted operation receipt."""
+        value = self.get(key, revision=revision)
+        if (
+            not isinstance(value, dict)
+            or value.get("schema") != "structural-vision.memory-operation-receipt-record.v1"
+        ):
+            raise MemoryIntegrityError("memory object is not an operation receipt record")
+        receipt_payload = value.get("receipt")
+        if not isinstance(receipt_payload, dict):
+            raise MemoryIntegrityError("operation receipt payload is malformed")
+        receipt = MemoryOperationReceipt.from_dict(receipt_payload)
+        if value.get("receipt_digest") != receipt.receipt_digest or not receipt.verify():
+            raise MemoryIntegrityError("persisted memory operation receipt digest mismatch")
+        return receipt
+
+    @staticmethod
     def _decode_model_state_record(value: Any, key: str) -> tuple[ModelStateSnapshot, dict[str, Any]]:
         """Validate the journal object, nested receipt, and all semantic state bindings."""
         expected_fields = {"schema", "snapshot", "receipt", "receipt_digest"}
@@ -992,13 +1080,16 @@ class PersistentStructuralMemory:
         return MemoryOperationScope(self, operation)
 
     def store_blob(self, data: bytes) -> BlobRef:
-        return self.pages.put_blob(data)
+        with self._lock:
+            return self.pages.put_blob(data)
 
     def load_blob(self, ref: BlobRef | Mapping[str, Any]) -> bytes:
-        return self.pages.get_blob(ref)
+        with self._lock:
+            return self.pages.get_blob(ref)
 
     def read_blob_range(self, ref: BlobRef | Mapping[str, Any], offset: int, length: int) -> bytes:
-        return self.pages.read_range(ref, offset, length)
+        with self._lock:
+            return self.pages.read_range(ref, offset, length)
 
     def verify(self) -> dict[str, Any]:
         """Replay all journal events, validate objects/checkpoints, and verify page storage."""
