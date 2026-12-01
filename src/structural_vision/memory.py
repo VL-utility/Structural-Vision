@@ -283,6 +283,11 @@ class MemoryOperationScope:
         """Bind a canonicalizable result (revision, blob reference, path, or JSON value)."""
         if isinstance(value, Path):
             payload: Any = {"path": str(value)}
+        elif type(value) is bytes:
+            payload = {
+                "byte_length": len(value),
+                "sha256": hashlib.sha256(value).hexdigest(),
+            }
         elif hasattr(value, "to_dict") and callable(value.to_dict):
             payload = value.to_dict()
         else:
@@ -404,6 +409,66 @@ class PersistentStructuralMemory:
         self._sequence = 0
         with exclusive_file_lock(self.lock_path, self._lock):
             self._restore_locked()
+
+    @classmethod
+    def open_measured(
+        cls, root: str | Path
+    ) -> tuple["PersistentStructuralMemory", MemoryOperationReceipt]:
+        """Open a registry and return a receipt for its initial recovery/replay.
+
+        This captures startup work that a post-construction measure() scope
+        cannot observe: journal reading, event replay, object verification,
+        checkpoint validation, and page-store reads performed during opening.
+        A failed open still raises its original integrity/storage exception.
+        """
+        started_ns = time.perf_counter_ns()
+        memory = cls(root)
+        counters = memory._operation_counters()
+        io = MemoryIOCost(
+            page_read_ops=counters["page_read_ops"],
+            page_write_ops=counters["page_write_ops"],
+            page_bytes_read=counters["page_bytes_read"],
+            page_bytes_written=counters["page_bytes_written"],
+            object_read_ops=counters["object_read_ops"],
+            object_write_ops=counters["object_write_ops"],
+            object_bytes_read=counters["object_bytes_read"],
+            object_bytes_written=counters["object_bytes_written"],
+            journal_read_ops=counters["journal_read_ops"],
+            journal_write_ops=counters["journal_write_ops"],
+            journal_truncate_ops=counters["journal_truncate_ops"],
+            journal_bytes_read=counters["journal_bytes_read"],
+            journal_bytes_written=counters["journal_bytes_written"],
+            journal_bytes_truncated=counters["journal_bytes_truncated"],
+            checkpoint_read_ops=counters["checkpoint_read_ops"],
+            checkpoint_write_ops=counters["checkpoint_write_ops"],
+            checkpoint_bytes_read=counters["checkpoint_bytes_read"],
+            checkpoint_bytes_written=counters["checkpoint_bytes_written"],
+        )
+        recovery = MemoryRecoveryCost(
+            restore_runs=counters["restore_runs"],
+            journal_events_replayed=counters["journal_events_replayed"],
+            objects_verified=counters["objects_verified"],
+            checkpoint_verifications=counters["checkpoint_verifications"],
+            torn_tail_truncations=counters["torn_tail_truncations"],
+        )
+        resources = ResourceVector(
+            latency_ns=max(0, time.perf_counter_ns() - started_ns),
+            bytes_read=io.bytes_read,
+            verification_ops=io.page_read_ops + recovery.objects_verified + recovery.checkpoint_verifications,
+            recovery_ops=recovery.recovery_ops,
+        )
+        receipt = MemoryOperationReceipt(
+            operation="memory.open",
+            status="success",
+            resources=resources,
+            io=io,
+            recovery=recovery,
+            result_digest=canonical_digest(
+                "structural-vision.memory-open-result.v1",
+                {"journal_head": memory._head, "sequence": memory._sequence},
+            ),
+        )
+        return memory, receipt
 
     def _object_path(self, digest: str) -> Path:
         require_digest(digest, "object_digest")
