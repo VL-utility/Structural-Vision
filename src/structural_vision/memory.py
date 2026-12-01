@@ -10,12 +10,20 @@ import threading
 from typing import Any, Mapping
 
 from .contracts import (
+    GroundRef,
     GroundSpec,
     ObservationReceipt,
+    RealizerSpec,
     canonical_bytes,
     canonical_digest,
 )
 from .model_ground import ModelGroundSpec
+from .model_state import (
+    MODEL_STATE_RECORD_SCHEMA,
+    ModelStateRefused,
+    ModelStateSnapshot,
+    RestoredModelState,
+)
 from .storage import (
     BlobRef,
     ContentAddressedPageStore,
@@ -467,6 +475,185 @@ class PersistentStructuralMemory:
         if value.get("receipt_digest") != expected or receipt.get("receipt_digest") != expected:
             raise MemoryIntegrityError("ObservationReceipt digest mismatch")
         return receipt
+
+    @staticmethod
+    def _decode_model_state_record(value: Any, key: str) -> tuple[ModelStateSnapshot, dict[str, Any]]:
+        """Validate the journal object, nested receipt, and all semantic state bindings."""
+        expected_fields = {"schema", "snapshot", "receipt", "receipt_digest"}
+        if not isinstance(value, dict) or set(value) != expected_fields:
+            raise MemoryIntegrityError("model-state memory record fields are invalid")
+        if value["schema"] != MODEL_STATE_RECORD_SCHEMA:
+            raise MemoryIntegrityError("memory object is not a model-state snapshot record")
+        snapshot_payload = value["snapshot"]
+        receipt = value["receipt"]
+        if not isinstance(snapshot_payload, dict) or not isinstance(receipt, dict):
+            raise MemoryIntegrityError("model-state snapshot or receipt payload is malformed")
+        try:
+            snapshot = ModelStateSnapshot.from_dict(snapshot_payload)
+        except (ContractError, ModelStateRefused, KeyError, TypeError, ValueError) as exc:
+            raise MemoryIntegrityError("model-state snapshot failed typed validation") from exc
+        if snapshot.memory_key != key:
+            raise MemoryIntegrityError("model-state snapshot memory key differs from its journal key")
+
+        receipt_body = {
+            name: item for name, item in receipt.items()
+            if name != "receipt_digest"
+        }
+        expected_receipt_digest = canonical_digest(ObservationReceipt.SCHEMA, receipt_body)
+        if (
+            receipt.get("schema") != ObservationReceipt.SCHEMA
+            or receipt.get("receipt_digest") != expected_receipt_digest
+            or value.get("receipt_digest") != expected_receipt_digest
+            or snapshot.observation_receipt_digest != expected_receipt_digest
+        ):
+            raise MemoryIntegrityError("model-state ObservationReceipt digest mismatch")
+        if receipt.get("status") not in (
+            EpistemicStatus.EXACT.value,
+            EpistemicStatus.BOUNDED.value,
+        ):
+            raise MemoryIntegrityError("model-state receipt status is outside EXACT/BOUNDED admission")
+
+        ground = receipt.get("ground")
+        realizer = receipt.get("realizer")
+        intention = receipt.get("intention")
+        if not all(isinstance(item, dict) for item in (ground, realizer, intention)):
+            raise MemoryIntegrityError("model-state receipt lacks Ground, realizer, or intention identity")
+        if (
+            canonical_digest(GroundRef.SCHEMA, ground) != snapshot.model_ground_digest
+            or canonical_digest(RealizerSpec.SCHEMA, realizer) != snapshot.realizer_digest
+            or receipt.get("output_digest") != snapshot.state_payload_digest
+        ):
+            raise MemoryIntegrityError("model-state receipt differs from the snapshot's Ground, realizer, or tensor payload")
+
+        expected_observation = {
+            "kind": "model-state-snapshot",
+            "sequence_id": snapshot.sequence_id,
+            "state_kind": snapshot.state_kind,
+            "position": snapshot.position,
+            "input_prefix_digest": snapshot.input_prefix_digest,
+            "model_ground_digest": snapshot.model_ground_digest,
+            "neural_graph_digest": snapshot.neural_graph_digest,
+            "state_payload_digest": snapshot.state_payload_digest,
+            "tensors": [tensor.name for tensor in snapshot.tensors],
+        }
+        if (
+            intention.get("schema") != ObserverIntention.SCHEMA
+            or intention.get("task") != "model-state.capture.v1"
+            or intention.get("subject", {}).get("content_digest") != snapshot.input_prefix_digest
+            or intention.get("ground", {}).get("digest") != snapshot.model_ground_digest
+            or intention.get("projection") != [tensor.name for tensor in snapshot.tensors]
+            or intention.get("observation") != expected_observation
+        ):
+            raise MemoryIntegrityError("model-state receipt intention does not match the captured state")
+        return snapshot, receipt
+
+    def put_model_state(
+        self,
+        snapshot: ModelStateSnapshot,
+        receipt: ObservationReceipt,
+        *,
+        expected_revision: int,
+    ) -> MemoryRevision:
+        """Append one causal state position under the stream's compare-and-swap head."""
+        if not isinstance(snapshot, ModelStateSnapshot):
+            raise MemoryAdmissionError("put_model_state requires a ModelStateSnapshot")
+        if not isinstance(receipt, ObservationReceipt) or not receipt.verify():
+            raise MemoryAdmissionError("put_model_state requires a valid ObservationReceipt")
+        if (
+            receipt.receipt_digest != snapshot.observation_receipt_digest
+            or receipt.output_digest != snapshot.state_payload_digest
+            or receipt.realizer.digest != snapshot.realizer_digest
+            or receipt.ground.digest != snapshot.model_ground_digest
+            or receipt.status not in (EpistemicStatus.EXACT, EpistemicStatus.BOUNDED)
+        ):
+            raise MemoryAdmissionError("receipt does not authenticate this model-state tensor set")
+        if type(expected_revision) is not int or expected_revision < 0:
+            raise MemoryAdmissionError("expected_revision must be a non-negative integer")
+
+        key = snapshot.memory_key
+        if expected_revision == 0:
+            if snapshot.position != 0 or snapshot.parent_snapshot_digest is not None:
+                raise MemoryAdmissionError("the first model-state revision must be a genesis snapshot")
+        else:
+            previous = self.get_model_state(key, revision=expected_revision)
+            if (
+                snapshot.position != previous.position + 1
+                or snapshot.parent_position != previous.position
+                or snapshot.parent_snapshot_digest != previous.digest
+                or snapshot.model_ground_digest != previous.model_ground_digest
+                or snapshot.neural_graph_digest != previous.neural_graph_digest
+                or snapshot.sequence_id != previous.sequence_id
+                or snapshot.state_kind != previous.state_kind
+            ):
+                raise MemoryAdmissionError("model-state snapshot does not extend the expected causal parent")
+
+        value = {
+            "schema": MODEL_STATE_RECORD_SCHEMA,
+            "snapshot": snapshot.to_record(),
+            "receipt": receipt.to_dict(),
+            "receipt_digest": receipt.receipt_digest,
+        }
+        # Decode the record through the same reader used after restart before
+        # allowing it into the append-only journal.
+        self._decode_model_state_record(value, key)
+        return self.put(key, value, expected_revision=expected_revision)
+
+    def get_model_state(
+        self,
+        key: str,
+        *,
+        revision: int | None = None,
+    ) -> ModelStateSnapshot:
+        """Read one model-state revision and verify its immediate parent lineage."""
+        history = self.history(key)
+        if not history:
+            raise KeyError(key)
+        selected_revision = history[-1].revision if revision is None else revision
+        if type(selected_revision) is not int or not 1 <= selected_revision <= len(history):
+            raise KeyError(selected_revision)
+        value = self.get(key, revision=selected_revision)
+        snapshot, _receipt = self._decode_model_state_record(value, key)
+
+        if selected_revision == 1:
+            if snapshot.position != 0 or snapshot.parent_snapshot_digest is not None:
+                raise MemoryIntegrityError("first model-state revision is not a genesis snapshot")
+        else:
+            previous_value = self.get(key, revision=selected_revision - 1)
+            previous, _previous_receipt = self._decode_model_state_record(previous_value, key)
+            if (
+                snapshot.parent_snapshot_digest != previous.digest
+                or snapshot.parent_position != previous.position
+                or snapshot.position != previous.position + 1
+                or snapshot.model_ground_digest != previous.model_ground_digest
+                or snapshot.neural_graph_digest != previous.neural_graph_digest
+                or snapshot.sequence_id != previous.sequence_id
+                or snapshot.state_kind != previous.state_kind
+            ):
+                raise MemoryIntegrityError("model-state causal parent lineage is discontinuous")
+        return snapshot
+
+    def restore_model_state(
+        self,
+        key: str,
+        *,
+        revision: int | None = None,
+    ) -> RestoredModelState:
+        """Restore a validated snapshot as page-backed tensor readers without unbounded materialization."""
+        snapshot = self.get_model_state(key, revision=revision)
+        value = self.get(key, revision=revision)
+        decoded_snapshot, receipt = self._decode_model_state_record(value, key)
+        if decoded_snapshot.digest != snapshot.digest:
+            raise MemoryIntegrityError("model-state revision changed during restore")
+        restored = RestoredModelState(
+            snapshot=snapshot,
+            receipt=receipt,
+            page_store=self.pages,
+        )
+        try:
+            restored.verify_all()
+        except (ModelStateRefused, StorageError) as exc:
+            raise MemoryIntegrityError("model-state tensor pages failed integrity verification") from exc
+        return restored
 
     def store_blob(self, data: bytes) -> BlobRef:
         return self.pages.put_blob(data)
