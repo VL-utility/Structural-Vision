@@ -285,21 +285,46 @@ class RealizationReport:
 
 
 class RealizerRegistry:
-    """Select compatible realizers by feasibility and componentwise Pareto cost."""
+    """Select compatible realizers and require a separately registered verifier."""
+
+    CHECKPOINT_SCHEMA = "structural-vision.realizer-registry-checkpoint.v1"
 
     def __init__(self) -> None:
         self._realizers: dict[str, Realizer] = {}
+        self._verifiers: dict[str, RealizerVerifier] = {}
+        self._verifier_for_realizer: dict[str, str] = {}
 
-    def register(self, realizer: Realizer) -> None:
+    def register(
+        self,
+        realizer: Realizer,
+        *,
+        verifier: RealizerVerifier | None = None,
+    ) -> None:
         if not isinstance(realizer, Realizer):
             raise ContractError("realizer must implement the Structural Vision Realizer protocol")
         spec = realizer.spec
         if not isinstance(spec, RealizerSpec):
             raise ContractError("realizer.spec must be a RealizerSpec")
-        key = spec.digest
-        if key in self._realizers:
+        if spec.digest in self._realizers:
             raise ContractError("realizer identity is already registered")
-        self._realizers[key] = realizer
+        self._realizers[spec.digest] = realizer
+        if verifier is not None:
+            self.register_verifier(verifier)
+
+    def register_verifier(self, verifier: RealizerVerifier) -> None:
+        if not isinstance(verifier, RealizerVerifier):
+            raise ContractError("verifier must implement the Structural Vision RealizerVerifier protocol")
+        spec = verifier.spec
+        if not isinstance(spec, VerifierSpec):
+            raise ContractError("verifier.spec must be a VerifierSpec")
+        if spec.digest in self._verifiers:
+            raise ContractError("verifier identity is already registered")
+        if spec.realizer_digest not in self._realizers:
+            raise ContractError("verifier must bind an already registered realizer")
+        if spec.realizer_digest in self._verifier_for_realizer:
+            raise ContractError("a verifier is already bound to this realizer")
+        self._verifiers[spec.digest] = verifier
+        self._verifier_for_realizer[spec.realizer_digest] = spec.digest
 
     @staticmethod
     def _dominates(left: ResourceVector, right: ResourceVector) -> bool:
@@ -324,53 +349,79 @@ class RealizerRegistry:
         )
 
     def checkpoint(self) -> dict[str, Any]:
-        """Collect canonical checkpoint records from every registered realizer."""
-        snapshots: dict[str, Any] = {}
+        """Collect backend and verifier state under their immutable identities."""
+        realizer_snapshots: dict[str, Any] = {}
         for digest, realizer in sorted(self._realizers.items()):
             snapshot = realizer.checkpoint()
             if not isinstance(snapshot, Mapping):
                 raise ContractError("realizer checkpoint must be a mapping")
-            snapshots[digest] = dict(snapshot)
+            realizer_snapshots[digest] = dict(snapshot)
+
+        verifier_snapshots: dict[str, Any] = {}
+        for digest, verifier in sorted(self._verifiers.items()):
+            snapshot = verifier.checkpoint()
+            if not isinstance(snapshot, Mapping):
+                raise ContractError("verifier checkpoint must be a mapping")
+            verifier_snapshots[digest] = dict(snapshot)
+
         body = {
-            "schema": "structural-vision.realizer-registry-checkpoint.v1",
-            "realizers": snapshots,
+            "schema": self.CHECKPOINT_SCHEMA,
+            "realizers": realizer_snapshots,
+            "verifiers": verifier_snapshots,
+            "bindings": dict(sorted(self._verifier_for_realizer.items())),
         }
         return {
             **body,
-            "checkpoint_digest": canonical_digest(
-                "structural-vision.realizer-registry-checkpoint.v1", body
-            ),
+            "checkpoint_digest": canonical_digest(self.CHECKPOINT_SCHEMA, body),
         }
 
     def restore(self, checkpoint: Mapping[str, Any]) -> None:
-        """Validate the whole registry checkpoint before delegating backend restoration."""
-        expected_fields = {"schema", "realizers", "checkpoint_digest"}
+        """Validate every backend and verifier snapshot before restoring any state."""
+        expected_fields = {
+            "schema", "realizers", "verifiers", "bindings", "checkpoint_digest"
+        }
         if not isinstance(checkpoint, Mapping) or set(checkpoint) != expected_fields:
             raise RealizationError("realizer registry checkpoint fields are invalid")
-        body = {
-            "schema": checkpoint["schema"],
-            "realizers": checkpoint["realizers"],
-        }
-        expected_digest = canonical_digest(
-            "structural-vision.realizer-registry-checkpoint.v1", body
-        )
+        body = {key: checkpoint[key] for key in expected_fields if key != "checkpoint_digest"}
         if (
-            checkpoint["schema"] != "structural-vision.realizer-registry-checkpoint.v1"
-            or checkpoint["checkpoint_digest"] != expected_digest
+            checkpoint["schema"] != self.CHECKPOINT_SCHEMA
+            or checkpoint["checkpoint_digest"] != canonical_digest(self.CHECKPOINT_SCHEMA, body)
         ):
             raise RealizationError("realizer registry checkpoint digest mismatch")
-        snapshots = checkpoint["realizers"]
-        if not isinstance(snapshots, Mapping):
-            raise RealizationError("realizer registry snapshots must be a mapping")
-        if set(snapshots) != set(self._realizers):
+
+        realizer_snapshots = checkpoint["realizers"]
+        verifier_snapshots = checkpoint["verifiers"]
+        bindings = checkpoint["bindings"]
+        if not isinstance(realizer_snapshots, Mapping) or set(realizer_snapshots) != set(self._realizers):
             raise RealizationError("realizer registry identities differ from checkpoint")
+        if not isinstance(verifier_snapshots, Mapping) or set(verifier_snapshots) != set(self._verifiers):
+            raise RealizationError("verifier registry identities differ from checkpoint")
+        if not isinstance(bindings, Mapping) or dict(bindings) != self._verifier_for_realizer:
+            raise RealizationError("realizer/verifier bindings differ from checkpoint")
 
         for digest, realizer in sorted(self._realizers.items()):
-            snapshot = snapshots[digest]
-            if not isinstance(snapshot, Mapping) or realizer.validate_checkpoint(snapshot) is not True:
-                raise RealizationError(f"realizer {realizer.spec.realizer_id!r} rejected its checkpoint")
+            snapshot = realizer_snapshots[digest]
+            if (
+                not isinstance(snapshot, Mapping)
+                or realizer.validate_checkpoint(snapshot) is not True
+            ):
+                raise RealizationError(
+                    f"realizer {realizer.spec.realizer_id!r} rejected its checkpoint"
+                )
+        for digest, verifier in sorted(self._verifiers.items()):
+            snapshot = verifier_snapshots[digest]
+            if (
+                not isinstance(snapshot, Mapping)
+                or verifier.validate_checkpoint(snapshot) is not True
+            ):
+                raise RealizationError(
+                    f"verifier {verifier.spec.verifier_id!r} rejected its checkpoint"
+                )
+
         for digest, realizer in sorted(self._realizers.items()):
-            realizer.restore(snapshots[digest])
+            realizer.restore(realizer_snapshots[digest])
+        for digest, verifier in sorted(self._verifiers.items()):
+            verifier.restore(verifier_snapshots[digest])
 
     def select(
         self,
@@ -411,12 +462,11 @@ class RealizerRegistry:
                 item.spec.digest,
             ),
         )
-        selected = ordered[0]
         return RealizerSelection(
             request_digest=request.digest,
             feasible=feasible_tuple,
             pareto_frontier=tuple(ordered),
-            selected=selected,
+            selected=ordered[0],
             preference=preference,
         )
 
@@ -427,14 +477,27 @@ class RealizerRegistry:
         preference: tuple[str, ...] = DEFAULT_COST_PREFERENCE,
     ) -> RealizationReport:
         selection = self.select(request, preference=preference)
-        realizer = self._realizers[selection.selected.spec.digest]
-        response = realizer.execute(request)
+        realizer_digest = selection.selected.spec.digest
+        realizer = self._realizers[realizer_digest]
+        verifier_digest = self._verifier_for_realizer.get(realizer_digest)
+        if verifier_digest is None:
+            raise RealizerVerificationError(
+                "selected realizer has no independently registered verifier"
+            )
+        verifier = self._verifiers[verifier_digest]
+        if verifier.spec.realizer_digest != realizer_digest:
+            raise RealizerVerificationError("registered verifier identity is bound to another realizer")
+        if request.operation not in verifier.spec.capabilities:
+            raise RealizerVerificationError("independent verifier does not declare the requested operation")
+        if verifier.supports(realizer.spec, request) is not True:
+            raise RealizerVerificationError("independent verifier does not support this request/backend pair")
 
+        response = realizer.execute(request)
         if not isinstance(response, RealizationResponse):
             raise RealizerVerificationError("realizer did not return a RealizationResponse")
         if response.request_digest != request.digest:
             raise RealizerVerificationError("response request digest mismatch")
-        if response.realizer.digest != selection.selected.spec.digest:
+        if response.realizer.digest != realizer_digest:
             raise RealizerVerificationError("response realizer identity mismatch")
         if response.receipt.source.digest != request.data_ground.source.digest:
             raise RealizerVerificationError("receipt source identity mismatch")
@@ -449,18 +512,22 @@ class RealizerRegistry:
 
         started = time.perf_counter_ns()
         try:
-            verified = realizer.verify(request, response)
+            verified = verifier.verify(request, response)
         except Exception as exc:
-            raise RealizerVerificationError("realizer's independent verification raised an error") from exc
+            raise RealizerVerificationError("independent verifier raised an error") from exc
         verification_latency = time.perf_counter_ns() - started
         if verified is not True:
-            raise RealizerVerificationError("realizer's independent verification rejected the result")
+            raise RealizerVerificationError("independent verifier rejected the result")
 
-        return RealizationReport(
-            selection=selection,
-            response=response,
-            verification_latency_ns=verification_latency,
-        )
+        try:
+            return RealizationReport(
+                selection=selection,
+                response=response,
+                verifier=verifier.spec,
+                verification_latency_ns=verification_latency,
+            )
+        except ContractError as exc:
+            raise RealizerVerificationError(str(exc)) from exc
 
 
 class PythonFiniteObserverRealizer:
@@ -543,25 +610,6 @@ class PythonFiniteObserverRealizer:
             receipt=result.receipt,
         )
 
-    def verify(self, request: RealizationRequest, response: RealizationResponse) -> bool:
-        if response.request_digest != request.digest or response.realizer.digest != self.spec.digest:
-            return False
-        try:
-            document = self._document(request)
-            replay = document.observe(
-                request.intention.projection,
-                realizer=self.spec,
-                intention=request.intention,
-            )
-        except (RealizationError, FiniteGroundRefused, ValueError):
-            return False
-        return (
-            thaw_json(replay.quotient_payload) == thaw_json(response.output_payload)
-            and replay.receipt.output_digest == response.receipt.output_digest
-            and replay.receipt.witnesses == response.receipt.witnesses
-            and response.receipt.verify()
-        )
-
     def checkpoint(self) -> Mapping[str, Any]:
         return {
             "schema": "structural-vision.python-finite-observer-checkpoint.v1",
@@ -580,3 +628,92 @@ class PythonFiniteObserverRealizer:
     def restore(self, snapshot: Mapping[str, Any]) -> None:
         if not self.validate_checkpoint(snapshot):
             raise RealizationError("Python finite observer checkpoint identity mismatch")
+
+
+class PythonFiniteObserverVerifier:
+    """Independent replay verifier for the Python finite-observer realizer."""
+
+    def __init__(self, realizer: PythonFiniteObserverRealizer) -> None:
+        if not isinstance(realizer, PythonFiniteObserverRealizer):
+            raise ContractError("Python verifier requires a PythonFiniteObserverRealizer")
+        self._realizer_spec = realizer.spec
+        self._spec = VerifierSpec(
+            verifier_id="structural-vision.python-finite-observer-replay-verifier",
+            revision="1",
+            realizer_digest=realizer.spec.digest,
+            capabilities=(PythonFiniteObserverRealizer.OPERATION,),
+        )
+
+    @property
+    def spec(self) -> VerifierSpec:
+        return self._spec
+
+    def supports(self, realizer: RealizerSpec, request: RealizationRequest) -> bool:
+        if realizer.digest != self._realizer_spec.digest:
+            return False
+        if request.operation not in self.spec.capabilities:
+            return False
+        try:
+            document = FiniteGroundDocument.from_data_ground(request.data_ground)
+        except (FiniteGroundRefused, ValueError):
+            return False
+        intention = request.intention
+        expected_observation = {
+            "kind": "finite-future-observation",
+            "fields": list(intention.projection),
+            "equivalence": "all-finite-action-words",
+        }
+        return (
+            intention.subject.digest == request.data_ground.source.digest
+            and intention.ground.digest == document.ground.ref.digest
+            and bool(intention.projection)
+            and set(intention.projection) <= set(document.output_fields)
+            and intention.action_alphabet == document.actions
+            and intention.coordinate_domain == "finite-action-word.v1"
+            and intention.horizon is None
+            and thaw_json(intention.observation) == expected_observation
+        )
+
+    def verify(self, request: RealizationRequest, response: RealizationResponse) -> bool:
+        if not self.supports(response.realizer, request):
+            return False
+        if response.request_digest != request.digest:
+            return False
+        if response.receipt.intention.digest != request.intention.digest:
+            return False
+        if response.receipt.source.digest != request.data_ground.source.digest:
+            return False
+        try:
+            document = FiniteGroundDocument.from_data_ground(request.data_ground)
+            replay = document.observe(
+                request.intention.projection,
+                realizer=self._realizer_spec,
+                intention=request.intention,
+            )
+        except (FiniteGroundRefused, ValueError):
+            return False
+        return (
+            thaw_json(replay.quotient_payload) == thaw_json(response.output_payload)
+            and replay.receipt.output_digest == response.receipt.output_digest
+            and replay.receipt.witnesses == response.receipt.witnesses
+            and response.verify()
+        )
+
+    def checkpoint(self) -> Mapping[str, Any]:
+        return {
+            "schema": "structural-vision.python-finite-observer-verifier-checkpoint.v1",
+            "verifier_digest": self.spec.digest,
+            "state": "stateless",
+        }
+
+    def validate_checkpoint(self, snapshot: Mapping[str, Any]) -> bool:
+        return (
+            set(snapshot) == {"schema", "verifier_digest", "state"}
+            and snapshot.get("schema") == "structural-vision.python-finite-observer-verifier-checkpoint.v1"
+            and snapshot.get("verifier_digest") == self.spec.digest
+            and snapshot.get("state") == "stateless"
+        )
+
+    def restore(self, snapshot: Mapping[str, Any]) -> None:
+        if not self.validate_checkpoint(snapshot):
+            raise RealizationError("Python finite observer verifier checkpoint identity mismatch")
