@@ -188,7 +188,7 @@ def _checkpoint_payload(checkpoint: Mapping[str, Any]) -> dict[str, Any]:
         raise QwenStateAdapterRefused("unsupported native Qwen checkpoint schema")
     payload = {key: value for key, value in checkpoint.items() if key != "checkpoint_digest"}
     actual = _native_digest(QWEN_CAUSAL_CHECKPOINT_SCHEMA, payload)
-    if checkpoint["checkpoint_digest"] != actual:
+    if native_checkpoint_digest != actual:
         raise QwenStateAdapterRefused("native Qwen checkpoint digest mismatch")
     return payload
 
@@ -252,7 +252,9 @@ class QwenCausalStateAdapter:
         ):
             raise QwenStateAdapterRefused("native head instance is bound to a different trained Ground")
 
-        checkpoint = _checkpoint_payload(native_head.checkpoint())
+        native_checkpoint = native_head.checkpoint()
+        checkpoint = _checkpoint_payload(native_checkpoint)
+        native_checkpoint_digest = native_checkpoint["checkpoint_digest"]
         head_id = checkpoint["head_id"]
         history = _finite_rows(
             checkpoint["history"], width=QWEN_HISTORY_WIDTH,
