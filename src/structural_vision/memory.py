@@ -24,7 +24,6 @@ from .storage import (
 ZERO_HASH = "0" * 64
 EVENT_SCHEMA = "structural-vision.memory-event.v1"
 CHECKPOINT_SCHEMA = "structural-vision.memory-checkpoint.v1"
-OBJECT_SCHEMA = "structural-vision.memory-object.v1"
 
 
 class MemoryErrorBase(ValueError):
@@ -274,7 +273,7 @@ class PersistentStructuralMemory:
                 with self.journal_path.open("ab") as handle:
                     handle.write(line)
                     handle.flush()
-                    __import__("os").fsync(handle.fileno())
+                    os.fsync(handle.fileno())
             except BaseException:
                 with self.journal_path.open("r+b") as handle:
                     handle.truncate(start_size)
