@@ -112,6 +112,7 @@ def capture(memory, model, graph, position, parent):
         "neural_graph_digest": graph.digest,
         "state_payload_digest": state_payload_digest,
         "tensors": [tensor.name for tensor in tensors],
+        "runtime_cursor": {},
     }
     intention = ObserverIntention(
         ground=model.ref,
