@@ -370,7 +370,7 @@ class PythonFiniteObserverRealizer:
             and intention.coordinate_domain == "finite-action-word.v1"
             and intention.horizon is None
             and intention.observation.get("kind") == "finite-future-observation"
-            and intention.observation.get("fields") == list(intention.projection)
+            and tuple(intention.observation.get("fields", ())) == intention.projection
             and intention.observation.get("equivalence") == "all-finite-action-words"
         )
 
