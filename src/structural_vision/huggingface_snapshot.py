@@ -289,6 +289,14 @@ class HuggingFaceSnapshotArtifactRef:
             or self.source_ref.scope is not SourceScope.COMPLETE_INLINE_BYTES
         ):
             raise HuggingFaceSnapshotRefused("artifact SourceRef does not bind its complete supplied bytes")
+        provenance = self.source_ref.provenance
+        if (
+            provenance.get("provider") != "huggingface-hub"
+            or provenance.get("acquisition") != "caller-supplied-complete-file-capture"
+            or provenance.get("repository_origin_authenticated") is not False
+            or provenance.get("revision_claim") != self.revision
+        ):
+            raise HuggingFaceSnapshotRefused("artifact SourceRef provenance markers are invalid")
         locator = self.source_ref.locator
         if (
             locator.get("file_path") != self.file_path
