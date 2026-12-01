@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+import os
 from pathlib import Path
+import threading
 from typing import Any, Mapping
 
 from .contracts import canonical_bytes, canonical_digest
@@ -75,7 +77,7 @@ class PersistentStructuralMemory:
         self.journal_path = self.root / "journal.jsonl"
         self.checkpoint_path = self.root / "checkpoint.json"
         self.lock_path = self.root / ".memory.lock"
-        self._lock = __import__("threading").RLock()
+        self._lock = threading.RLock()
         self.pages = ContentAddressedPageStore(self.root / "blob-store")
         self._history: dict[str, list[MemoryRevision]] = {}
         self._head = ZERO_HASH
@@ -119,7 +121,7 @@ class PersistentStructuralMemory:
         with self.journal_path.open("r+b") as handle:
             handle.truncate(boundary)
             handle.flush()
-            __import__("os").fsync(handle.fileno())
+            os.fsync(handle.fileno())
         return raw[:boundary]
 
     @staticmethod
@@ -140,6 +142,8 @@ class PersistentStructuralMemory:
         raw = self.checkpoint_path.read_bytes()
         payload_bytes = raw[:-1] if raw.endswith(b"\n") else raw
         checkpoint = strict_json(payload_bytes, label="memory checkpoint")
+        if raw != canonical_bytes(checkpoint) + b"\\n":
+            raise MemoryIntegrityError("memory checkpoint is not canonical JSON")
         if not isinstance(checkpoint, dict):
             raise MemoryIntegrityError("memory checkpoint must be an object")
         expected_fields = {
@@ -189,7 +193,7 @@ class PersistentStructuralMemory:
             record_hash = canonical_digest(EVENT_SCHEMA, body)
             if payload.get("schema") != EVENT_SCHEMA or payload.get("record_hash") != record_hash:
                 raise MemoryIntegrityError(f"journal record digest mismatch at sequence {expected_sequence}")
-            if payload.get("sequence") != expected_sequence:
+            if type(payload.get("sequence")) is not int or payload.get("sequence") != expected_sequence:
                 raise MemoryIntegrityError("journal sequence is discontinuous")
             if payload.get("previous_hash") != previous_hash:
                 raise MemoryIntegrityError("journal hash chain is discontinuous")
