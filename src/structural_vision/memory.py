@@ -22,6 +22,7 @@ from .contracts import (
     canonical_bytes,
     canonical_digest,
 )
+from .graph_evidence import GraphEvidenceRefused, GraphLiftReceipt
 from .model_ground import ModelGroundSpec
 from .contracts.canonical import thaw_json
 from .model_state import (
@@ -802,6 +803,47 @@ class PersistentStructuralMemory:
         if spec.digest != value.get("ground_digest"):
             raise MemoryIntegrityError("GroundSpec canonical digest mismatch")
         return spec
+
+    def put_graph_lift_receipt(
+        self,
+        key: str,
+        receipt: GraphLiftReceipt,
+        *,
+        expected_revision: int,
+    ) -> MemoryRevision:
+        """Persist a valid, source-range-complete graph-lift receipt."""
+        if not isinstance(receipt, GraphLiftReceipt) or not receipt.verify():
+            raise MemoryAdmissionError("put_graph_lift_receipt requires a valid GraphLiftReceipt")
+        value = {
+            "schema": "structural-vision.memory-graph-lift-receipt.v1",
+            "receipt": receipt.to_dict(),
+            "receipt_digest": receipt.digest,
+        }
+        return self.put(key, value, expected_revision=expected_revision)
+
+    def get_graph_lift_receipt(
+        self,
+        key: str,
+        *,
+        revision: int | None = None,
+    ) -> GraphLiftReceipt:
+        """Load and reconstruct the immutable graph-lift receipt."""
+        value = self.get(key, revision=revision)
+        if (
+            not isinstance(value, dict)
+            or value.get("schema") != "structural-vision.memory-graph-lift-receipt.v1"
+        ):
+            raise MemoryIntegrityError("memory object is not a GraphLiftReceipt record")
+        receipt_payload = value.get("receipt")
+        if not isinstance(receipt_payload, dict):
+            raise MemoryIntegrityError("GraphLiftReceipt payload is malformed")
+        try:
+            receipt = GraphLiftReceipt.from_dict(receipt_payload)
+        except (GraphEvidenceRefused, TypeError, ValueError) as exc:
+            raise MemoryIntegrityError("persisted GraphLiftReceipt failed typed validation") from exc
+        if value.get("receipt_digest") != receipt.digest or not receipt.verify():
+            raise MemoryIntegrityError("persisted GraphLiftReceipt digest mismatch")
+        return receipt
 
     def put_model_ground(
         self,
