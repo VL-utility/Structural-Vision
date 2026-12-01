@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+import hashlib
 from types import MappingProxyType
 from typing import Any
 
@@ -15,7 +16,7 @@ from .contracts import (
 )
 from .model_ground import DTYPE_BITS, ModelGroundSpec
 from .neural_graph import NeuralGraphSpec
-from .storage import BlobRef, ContentAddressedPageStore, StorageError
+from .storage import BlobRef, ContentAddressedPageStore, PAGE_SIZE
 
 
 MODEL_STATE_TENSOR_SCHEMA = "structural-vision.model-state-tensor.v1"
@@ -138,16 +139,16 @@ class ModelStateTensor:
     def digest(self) -> str:
         return canonical_digest(self.SCHEMA, self.to_dict())
 
-    def restore(self, page_store: ContentAddressedPageStore) -> bytes:
+    def restore(self, page_store: ContentAddressedPageStore, *, max_bytes: int = PAGE_SIZE) -> bytes:
+        """Materialize only when the caller supplies an explicit byte ceiling."""
+        if not isinstance(page_store, ContentAddressedPageStore):
+            raise ContractError("page_store must be a ContentAddressedPageStore")
+        if type(max_bytes) is not int or max_bytes < 0:
+            raise ModelStateRefused("max_bytes must be a non-negative integer")
+        if self.byte_length > max_bytes:
+            raise ModelStateRefused("state tensor exceeds the caller's materialization ceiling")
         data = page_store.get_blob(self.blob_ref)
-        if (
-            len(data) != self.byte_length
-            or BlobRef(
-                content_digest=self.content_digest,
-                byte_length=len(data),
-                page_digests=self.blob_ref.page_digests,
-            ).content_digest != self.content_digest
-        ):
+        if len(data) != self.byte_length or hashlib.sha256(data).hexdigest() != self.content_digest:
             raise ModelStateRefused("restored state tensor bytes differ from their manifest")
         return data
 
@@ -357,21 +358,90 @@ class ModelStateSnapshot:
 
 @dataclass(frozen=True, slots=True)
 class RestoredModelState:
-    """Verified model-state metadata, receipt, and exact restored tensor bytes."""
+    """Verified snapshot metadata with page-backed, bounded tensor access."""
 
     snapshot: ModelStateSnapshot
     receipt: Mapping[str, Any]
-    tensors: Mapping[str, bytes]
+    page_store: ContentAddressedPageStore
 
     def __post_init__(self) -> None:
         if not isinstance(self.snapshot, ModelStateSnapshot):
             raise ContractError("snapshot must be a ModelStateSnapshot")
-        if not isinstance(self.receipt, Mapping) or not isinstance(self.tensors, Mapping):
-            raise ContractError("restored receipt and tensors must be mappings")
-        if set(self.tensors) != {tensor.name for tensor in self.snapshot.tensors}:
-            raise ModelStateRefused("restored tensor set differs from the snapshot descriptor list")
+        if not isinstance(self.receipt, Mapping):
+            raise ContractError("restored receipt must be a mapping")
+        if not isinstance(self.page_store, ContentAddressedPageStore):
+            raise ContractError("page_store must be a ContentAddressedPageStore")
         object.__setattr__(self, "receipt", MappingProxyType(dict(self.receipt)))
-        object.__setattr__(self, "tensors", MappingProxyType(dict(self.tensors)))
+
+    @property
+    def tensors(self) -> Mapping[str, ModelStateTensor]:
+        return MappingProxyType({tensor.name: tensor for tensor in self.snapshot.tensors})
+
+    def verify_tensor(self, name: str) -> dict[str, int | str]:
+        """Verify each page independently and stream the whole-tensor digest."""
+        try:
+            descriptor = self.tensors[name]
+        except KeyError as exc:
+            raise KeyError(name) from exc
+        digest = hashlib.sha256()
+        total = 0
+        pages = 0
+        for page_digest in descriptor.blob_ref.page_digests:
+            page = self.page_store.get_page(page_digest)
+            expected_length = min(PAGE_SIZE, descriptor.byte_length - total)
+            if len(page) != expected_length:
+                raise ModelStateRefused("state page length differs from its blob manifest")
+            digest.update(page)
+            total += len(page)
+            pages += 1
+        if total != descriptor.byte_length or digest.hexdigest() != descriptor.content_digest:
+            raise ModelStateRefused("state tensor reconstruction digest mismatch")
+        return {"status": "PASS", "pages_verified": pages, "byte_length": total}
+
+    def verify_all(self) -> dict[str, Any]:
+        reports = {name: self.verify_tensor(name) for name in self.tensors}
+        return {
+            "status": "PASS",
+            "tensor_count": len(reports),
+            "pages_verified": sum(item["pages_verified"] for item in reports.values()),
+            "bytes_verified": sum(item["byte_length"] for item in reports.values()),
+        }
+
+    def read_tensor_range(self, name: str, offset: int, length: int) -> bytes:
+        """Read a bounded tensor range without materializing the full state tensor."""
+        try:
+            descriptor = self.tensors[name]
+        except KeyError as exc:
+            raise KeyError(name) from exc
+        return self.page_store.read_range(descriptor.blob_ref, offset, length)
+
+    def iter_tensor_chunks(self, name: str, chunk_size: int = PAGE_SIZE):
+        """Yield a complete state tensor as bounded chunks."""
+        try:
+            descriptor = self.tensors[name]
+        except KeyError as exc:
+            raise KeyError(name) from exc
+        if type(chunk_size) is not int or not 1 <= chunk_size <= 65_536:
+            raise ModelStateRefused("chunk_size must be between 1 and 65536")
+        for offset in range(0, descriptor.byte_length, chunk_size):
+            yield self.read_tensor_range(
+                name, offset, min(chunk_size, descriptor.byte_length - offset)
+            )
+
+    def materialize_tensor(self, name: str, *, max_bytes: int) -> bytes:
+        """Materialize a state tensor only under an explicit caller byte ceiling."""
+        try:
+            descriptor = self.tensors[name]
+        except KeyError as exc:
+            raise KeyError(name) from exc
+        if type(max_bytes) is not int or max_bytes < 0:
+            raise ModelStateRefused("max_bytes must be a non-negative integer")
+        if descriptor.byte_length > max_bytes:
+            raise ModelStateRefused("state tensor exceeds the caller's materialization ceiling")
+        data = b"".join(self.iter_tensor_chunks(name))
+        if hashlib.sha256(data).hexdigest() != descriptor.content_digest:
+            raise ModelStateRefused("materialized state tensor digest mismatch")
+        return data
 
 
 __all__ = [
