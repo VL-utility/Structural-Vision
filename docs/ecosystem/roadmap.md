@@ -109,7 +109,7 @@ Converge E-CPU Structural Memory and The Virtual Layer's persistent storage mech
 
 **Acceptance tests**
 
-- [ ] Inject crashes at every page/object/journal/checkpoint boundary and verify deterministic recovery.
+- [x] Inject crashes at page/object/journal/checkpoint persistence boundaries and verify deterministic recovery through software fault injection. This validates the modeled atomic-replacement and journal/checkpoint transitions; it does not claim physical power-loss or storage-device failure coverage.
 - [x] Checkpoint/restore equivalence with uninterrupted execution.
 - [x] Journal hash-chain integrity and tamper rejection.
 - [x] Immutable revisions and parent lineage.
@@ -118,7 +118,7 @@ Converge E-CPU Structural Memory and The Virtual Layer's persistent storage mech
 - [x] Cached result reused only under an identical source, representation, intention, Ground, realizer, operation contract, and evidence scope.
 - [ ] Full end-to-end operation receipts for memory bytes, disk I/O, and recovery work (page-level counters are present).
 
-**Implementation:** `storage.py`, `memory.py`, `cache.py`, and `tests/test_memory.py`. See [Durable structural memory](../memory.md).
+**Implementation:** `storage.py`, `memory.py`, `cache.py`, `tests/test_memory.py`, and `tests/test_memory_crash_recovery.py`. The crash-boundary validation is documented in [Durable structural memory](../memory.md).
 
 ## M5 — Realization and execution backends
 
