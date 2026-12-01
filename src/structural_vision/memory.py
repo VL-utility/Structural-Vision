@@ -895,6 +895,9 @@ class PersistentStructuralMemory:
             or verification.get("verifier_digest") != verifier.digest
             or verification.get("graph_digest") != receipt.graph_digest
             or verification.get("receipt_digest") != receipt.digest
+            or verification.get("tensor_stream_digests") != sorted(
+                item.stream_digest for item in receipt.source_range_receipts
+            )
             or verification.get("result") != "PASS"
             or verification.get("verification_digest") != expected_verification_digest
         ):
