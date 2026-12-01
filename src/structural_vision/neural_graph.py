@@ -45,7 +45,7 @@ class NeuralValueSpec:
         if any(type(dimension) is not int or dimension < 0 for dimension in shape):
             raise ContractError("neural value shape must contain non-negative integer dimensions")
         object.__setattr__(self, "shape", shape)
-        if self.role not in {"input", "parameter", "activation"}:
+        if type(self.role) is not str or self.role not in {"input", "parameter", "activation"}:
             raise ContractError("neural value role must be input, parameter, or activation")
         if self.role == "activation":
             if type(self.producer_node) is not str or not self.producer_node:
@@ -103,7 +103,7 @@ class NeuralOperatorNode:
         ):
             if type(value) is not str or not value.strip():
                 raise ContractError(f"{name} must be a non-empty string")
-        if self.semantics_status not in {SEMANTICS_DECLARED, SEMANTICS_UNRESOLVED}:
+        if type(self.semantics_status) is not str or self.semantics_status not in {SEMANTICS_DECLARED, SEMANTICS_UNRESOLVED}:
             raise ContractError("semantics_status must be declared or unresolved")
         inputs = tuple(self.inputs)
         outputs = tuple(self.outputs)
@@ -202,7 +202,6 @@ class NeuralGraphSpec:
             raise NeuralGraphRefused("graph_inputs must reference input-role values")
 
         produced: dict[str, str] = {}
-        earlier_nodes: set[str] = set()
         available_values = set(graph_inputs) | {
             value.value_id for value in values.values() if value.role == "parameter"
         }
@@ -224,7 +223,6 @@ class NeuralGraphSpec:
                     raise NeuralGraphRefused(f"neural value {value_id!r} has multiple producers")
                 produced[value_id] = node.node_id
                 available_values.add(value_id)
-            earlier_nodes.add(node.node_id)
 
         activation_ids = {
             value.value_id for value in values.values() if value.role == "activation"
