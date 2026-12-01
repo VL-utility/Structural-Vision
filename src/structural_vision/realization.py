@@ -17,11 +17,12 @@ from .contracts import (
     freeze_mapping,
     thaw_json,
 )
-from .data_ground import DataGround
+from .data_ground import DataGround, _value_json
 from .finite_observer import (
     FiniteGroundDocument,
     FiniteGroundRefused,
 )
+from .quotient import FiniteObservationSystem
 
 
 DEFAULT_COST_PREFERENCE = (
@@ -307,9 +308,23 @@ class RealizerRegistry:
             raise ContractError("realizer.spec must be a RealizerSpec")
         if spec.digest in self._realizers:
             raise ContractError("realizer identity is already registered")
-        self._realizers[spec.digest] = realizer
+        verifier_spec = None
         if verifier is not None:
-            self.register_verifier(verifier)
+            if not isinstance(verifier, RealizerVerifier):
+                raise ContractError("verifier must implement the Structural Vision RealizerVerifier protocol")
+            verifier_spec = verifier.spec
+            if not isinstance(verifier_spec, VerifierSpec):
+                raise ContractError("verifier.spec must be a VerifierSpec")
+            if verifier_spec.realizer_digest != spec.digest:
+                raise ContractError("verifier is not bound to the realizer being registered")
+            if verifier_spec.digest in self._verifiers:
+                raise ContractError("verifier identity is already registered")
+            if spec.digest in self._verifier_for_realizer:
+                raise ContractError("a verifier is already bound to this realizer")
+        self._realizers[spec.digest] = realizer
+        if verifier is not None and verifier_spec is not None:
+            self._verifiers[verifier_spec.digest] = verifier
+            self._verifier_for_realizer[spec.digest] = verifier_spec.digest
 
     def register_verifier(self, verifier: RealizerVerifier) -> None:
         if not isinstance(verifier, RealizerVerifier):
@@ -674,30 +689,187 @@ class PythonFiniteObserverVerifier:
             and thaw_json(intention.observation) == expected_observation
         )
 
+    @staticmethod
+    def _shortest_distinguishing_word(
+        system: FiniteObservationSystem,
+        left: str,
+        right: str,
+    ) -> tuple[str, ...] | None:
+        """Independent BFS over product states; returns the shortest output witness."""
+        from collections import deque
+
+        if system.observations[left] != system.observations[right]:
+            return ()
+        queue = deque([(left, right, ())])
+        visited = {(left, right)}
+        while queue:
+            current_left, current_right, word = queue.popleft()
+            for action in system.actions:
+                next_left = system.transitions[(current_left, action)]
+                next_right = system.transitions[(current_right, action)]
+                next_word = (*word, action)
+                if system.observations[next_left] != system.observations[next_right]:
+                    return next_word
+                pair = (next_left, next_right)
+                if pair not in visited:
+                    visited.add(pair)
+                    queue.append((next_left, next_right, next_word))
+        return None
+
     def verify(self, request: RealizationRequest, response: RealizationResponse) -> bool:
         if not self.supports(response.realizer, request):
             return False
         if response.request_digest != request.digest:
             return False
-        if response.receipt.intention.digest != request.intention.digest:
-            return False
-        if response.receipt.source.digest != request.data_ground.source.digest:
+        if (
+            response.receipt.intention.digest != request.intention.digest
+            or response.receipt.source.digest != request.data_ground.source.digest
+            or response.receipt.ground.digest != request.intention.ground.digest
+            or response.receipt.status.value != "exact"
+        ):
             return False
         try:
             document = FiniteGroundDocument.from_data_ground(request.data_ground)
-            replay = document.observe(
-                request.intention.projection,
-                realizer=self._realizer_spec,
-                intention=request.intention,
+            payload = thaw_json(response.output_payload)
+            required = {
+                "schema", "source_ref_digest", "ground_ref", "projection",
+                "block_of", "representatives", "observations", "transitions",
+                "actions", "refinement_rounds", "state_count", "register_width",
+            }
+            if not isinstance(payload, dict) or set(payload) != required:
+                return False
+            if payload["schema"] != "structural-vision.finite-observer-result.v1":
+                return False
+            if payload["source_ref_digest"] != request.data_ground.source.digest:
+                return False
+            if payload["ground_ref"] != document.ground.ref.to_dict():
+                return False
+            if payload["projection"] != list(request.intention.projection):
+                return False
+            if payload["actions"] != list(document.actions):
+                return False
+            state_count = payload["state_count"]
+            representatives = payload["representatives"]
+            block_rows = payload["block_of"]
+            if type(state_count) is not int or state_count < 1:
+                return False
+            if not isinstance(representatives, list) or len(representatives) != state_count:
+                return False
+            if not isinstance(block_rows, list) or len(block_rows) != len(document.states):
+                return False
+            block_of: dict[str, int] = {}
+            for row in block_rows:
+                if (
+                    not isinstance(row, list)
+                    or len(row) != 2
+                    or type(row[0]) is not str
+                    or type(row[1]) is not int
+                    or row[0] in block_of
+                    or not 0 <= row[1] < state_count
+                ):
+                    return False
+                block_of[row[0]] = row[1]
+            if set(block_of) != set(document.states):
+                return False
+            if set(block_of.values()) != set(range(state_count)):
+                return False
+            expected_representatives = []
+            for block in range(state_count):
+                members = [state for state in document.states if block_of[state] == block]
+                if not members:
+                    return False
+                expected_representatives.append(members[0])
+                selected_outputs = {
+                    tuple(
+                        canonical_bytes(_value_json(document.outputs[state][field]))
+                        for field in request.intention.projection
+                    )
+                    for state in members
+                }
+                if len(selected_outputs) != 1:
+                    return False
+                for state in members:
+                    for action in document.actions:
+                        target_block = block_of[document.transitions[state][action]]
+                        if target_block != block_of[document.transitions[members[0]][action]]:
+                            return False
+            if representatives != expected_representatives:
+                return False
+            projected = {
+                state: canonical_bytes([
+                    _value_json(document.outputs[state][field])
+                    for field in request.intention.projection
+                ]).decode("utf-8")
+                for state in document.states
+            }
+            system = FiniteObservationSystem(
+                states=document.states,
+                actions=document.actions,
+                transitions={
+                    (state, action): document.transitions[state][action]
+                    for state in document.states
+                    for action in document.actions
+                },
+                observations=projected,
             )
-        except (FiniteGroundRefused, ValueError):
+            expected_observations = [projected[state] for state in representatives]
+            if payload["observations"] != expected_observations:
+                return False
+            transitions = payload["transitions"]
+            if (
+                not isinstance(transitions, list)
+                or len(transitions) != state_count
+                or any(not isinstance(row, list) or len(row) != len(document.actions) for row in transitions)
+            ):
+                return False
+            for block, representative in enumerate(representatives):
+                expected_row = [
+                    block_of[document.transitions[representative][action]]
+                    for action in document.actions
+                ]
+                if transitions[block] != expected_row:
+                    return False
+            width = max(0, (state_count - 1).bit_length())
+            if payload["register_width"] != width:
+                return False
+            if type(payload["refinement_rounds"]) is not int or payload["refinement_rounds"] < 0:
+                return False
+
+            expected_witnesses = []
+            for left_index, left in enumerate(representatives):
+                for right in representatives[left_index + 1:]:
+                    word = self._shortest_distinguishing_word(system, left, right)
+                    if word is None:
+                        return False
+                    expected_witnesses.append(canonical_digest(
+                        "structural-vision.distinguishing-word.v1",
+                        {"left": left, "right": right, "word": list(word)},
+                    ))
+            if tuple(expected_witnesses) != response.receipt.witnesses:
+                return False
+
+            expected_representation = RepresentationRef.from_payload(
+                "structural-vision.finite-projected-observation",
+                "1",
+                {
+                    "source": request.data_ground.source.to_dict(),
+                    "lens": document.lens_view.contract.to_dict(),
+                    "projection": list(request.intention.projection),
+                    "outputs": projected,
+                },
+            )
+            if response.receipt.representation.digest != expected_representation.digest:
+                return False
+            expected_output_digest = canonical_digest(
+                "structural-vision.finite-observer-output.v1", payload
+            )
+            return (
+                response.output_digest == expected_output_digest
+                and response.receipt.output_digest == expected_output_digest
+                and response.receipt.verify()
+            )
+        except (ContractError, FiniteGroundRefused, KeyError, TypeError, ValueError):
             return False
-        return (
-            thaw_json(replay.quotient_payload) == thaw_json(response.output_payload)
-            and replay.receipt.output_digest == response.receipt.output_digest
-            and replay.receipt.witnesses == response.receipt.witnesses
-            and response.verify()
-        )
 
     def checkpoint(self) -> Mapping[str, Any]:
         return {
