@@ -172,7 +172,7 @@ Use VL-I as the model-domain research source and VL-64/E-CPU/The Virtual Layer a
 - [x] Add a typed neural operator graph with node schemas, tensor dependencies, operator semantics, and explicit unresolved operators.
 - [ ] Add architecture-family contracts for dense, hybrid linear attention, MoE routing, and multimodal subgraphs.
 - [x] Bind each graph to the matching ModelGround v2 file and actual tensor descriptor identities.
-- [ ] Add independently checked graph-lift and source-range evidence receipts.
+- [x] Add independently checked graph-lift and source-range evidence receipts; complete parameter covers remain scope-preserving, and declared operator semantics are not certified.
 
 ### M6-C — Numerical and causal realization
 
@@ -199,7 +199,7 @@ Use VL-I as the model-domain research source and VL-64/E-CPU/The Virtual Layer a
 
 **M6-A implementation:** `model_ground.py`, `memory.py`, `tests/test_model_ground.py`, `docs/model-grounds.md`, and `examples/model_ground.py`.
 
-**M6-B implementation:** `neural_graph.py`, `tests/test_neural_graph.py`, `docs/neural-graphs.md`, and `examples/neural_graph.py`.
+**M6-B implementation:** `neural_graph.py`, `graph_evidence.py`, typed graph-lift receipt methods in `memory.py`, `tests/test_neural_graph.py`, `tests/test_graph_evidence.py`, `docs/neural-graphs.md`, and `examples/neural_graph.py`.
 
 **M6-C implementation:** `tensor_stream.py`, `f32_linear.py`, `tests/test_tensor_stream.py`, `tests/test_f32_linear.py`, `docs/tensor-streams.md`, `docs/f32-linear.md`, and `examples/f32_linear.py`. The realizer streams arbitrarily larger row-major weight matrices while bounding input, row, bias, and output working windows.
 
