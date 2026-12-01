@@ -185,7 +185,7 @@ class NeuralGraphSpec:
                     raise NeuralGraphRefused(
                         f"parameter value {value.value_id!r} dtype/shape differs from its tensor descriptor"
                     )
-                if descriptor.model_file_digest not in file_digests:
+                if descriptor.model_file_ref_digest not in file_digests:
                     raise NeuralGraphRefused(
                         f"parameter value {value.value_id!r} belongs to an unbound model file"
                     )
