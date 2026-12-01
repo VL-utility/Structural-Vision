@@ -21,6 +21,7 @@ from .contracts import (
     canonical_digest,
 )
 from .model_ground import ModelGroundSpec
+from .contracts.canonical import thaw_json
 from .model_state import (
     MODEL_STATE_RECORD_SCHEMA,
     ModelStateRefused,
@@ -558,6 +559,7 @@ class PersistentStructuralMemory:
             "neural_graph_digest": snapshot.neural_graph_digest,
             "state_payload_digest": snapshot.state_payload_digest,
             "tensors": [tensor.name for tensor in snapshot.tensors],
+            "runtime_cursor": thaw_json(snapshot.cursor),
         }
         if (
             intention.get("schema") != ObserverIntention.SCHEMA

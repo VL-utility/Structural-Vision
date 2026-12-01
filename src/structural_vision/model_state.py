@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 from types import MappingProxyType
 from typing import Any
@@ -14,7 +14,7 @@ from .contracts import (
     ObservationReceipt,
     canonical_digest,
 )
-from .contracts.canonical import thaw_json
+from .contracts.canonical import freeze_mapping, thaw_json
 from .data_ground import MAX_WINDOW
 from .model_ground import DTYPE_BITS, ModelGroundSpec
 from .neural_graph import NeuralGraphSpec
@@ -22,8 +22,8 @@ from .storage import BlobRef, ContentAddressedPageStore, PAGE_SIZE
 
 
 MODEL_STATE_TENSOR_SCHEMA = "structural-vision.model-state-tensor.v1"
-MODEL_STATE_SNAPSHOT_SCHEMA = "structural-vision.model-state-snapshot.v1"
-MODEL_STATE_RECORD_SCHEMA = "structural-vision.memory-model-state.v1"
+MODEL_STATE_SNAPSHOT_SCHEMA = "structural-vision.model-state-snapshot.v2"
+MODEL_STATE_RECORD_SCHEMA = "structural-vision.memory-model-state.v2"
 MODEL_STATE_KINDS = frozenset({
     "recurrent",
     "kv-cache",
@@ -194,6 +194,7 @@ class ModelStateSnapshot:
     tensors: tuple[ModelStateTensor, ...]
     parent_snapshot_digest: str | None = None
     parent_position: int | None = None
+    cursor: Mapping[str, Any] = field(default_factory=dict)
 
     SCHEMA = MODEL_STATE_SNAPSHOT_SCHEMA
 
@@ -236,6 +237,9 @@ class ModelStateSnapshot:
         if len({tensor.name for tensor in tensors}) != len(tensors):
             raise ModelStateRefused("model-state tensor names must be unique")
         object.__setattr__(self, "tensors", tuple(sorted(tensors, key=lambda item: item.name)))
+        if not isinstance(self.cursor, Mapping):
+            raise ContractError("runtime cursor must be a mapping")
+        object.__setattr__(self, "cursor", freeze_mapping(self.cursor, "runtime cursor"))
 
     @classmethod
     def create(
@@ -250,6 +254,7 @@ class ModelStateSnapshot:
         receipt: ObservationReceipt,
         tensors: tuple[ModelStateTensor, ...],
         parent: "ModelStateSnapshot | None" = None,
+        cursor: Mapping[str, Any] | None = None,
     ) -> "ModelStateSnapshot":
         if not isinstance(model_ground, ModelGroundSpec):
             raise ContractError("model_ground must be a ModelGroundSpec")
@@ -289,6 +294,7 @@ class ModelStateSnapshot:
             tensors=tensors,
             parent_snapshot_digest=parent.digest if parent is not None else None,
             parent_position=parent.position if parent is not None else None,
+            cursor=cursor or {},
         )
         if receipt.output_digest != snapshot.state_payload_digest:
             raise ModelStateRefused("receipt output digest does not bind the exact state tensor set")
@@ -302,6 +308,7 @@ class ModelStateSnapshot:
             "neural_graph_digest": graph.digest,
             "state_payload_digest": snapshot.state_payload_digest,
             "tensors": [tensor.name for tensor in snapshot.tensors],
+            "runtime_cursor": thaw_json(snapshot.cursor),
         }
         if (
             receipt.intention.task != "model-state.capture.v1"
@@ -347,6 +354,7 @@ class ModelStateSnapshot:
             "tensors": [tensor.to_dict() for tensor in self.tensors],
             "parent_snapshot_digest": self.parent_snapshot_digest,
             "parent_position": self.parent_position,
+            "cursor": thaw_json(self.cursor),
         }
 
     @property
@@ -359,7 +367,7 @@ class ModelStateSnapshot:
             "schema", "model_id", "model_revision", "model_ground_digest",
             "neural_graph_digest", "sequence_id", "state_kind", "position",
             "input_prefix_digest", "realizer_digest", "observation_receipt_digest",
-            "tensors", "parent_snapshot_digest", "parent_position", "snapshot_digest",
+            "tensors", "parent_snapshot_digest", "parent_position", "cursor", "snapshot_digest",
         }
         if not isinstance(payload, Mapping) or set(payload) != expected:
             raise ModelStateRefused("model-state snapshot fields are invalid")
@@ -379,6 +387,7 @@ class ModelStateSnapshot:
             tensors=tuple(ModelStateTensor.from_dict(item) for item in payload["tensors"]),
             parent_snapshot_digest=payload["parent_snapshot_digest"],
             parent_position=payload["parent_position"],
+            cursor=payload["cursor"],
         )
         if payload["snapshot_digest"] != snapshot.digest:
             raise ModelStateRefused("model-state snapshot digest mismatch")

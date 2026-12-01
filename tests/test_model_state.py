@@ -90,8 +90,9 @@ def state_payload_digest(tensors):
     )
 
 
-def capture_state(memory, model, graph, *, position, parent=None, state_kind="recurrent", prefix=None, large=False):
+def capture_state(memory, model, graph, *, position, parent=None, state_kind="recurrent", prefix=None, large=False, cursor=None):
     prefix_bytes = prefix or f"sequence input prefix through token {position}".encode()
+    cursor_value = dict(cursor or {})
     source = DataGround.from_bytes(
         prefix_bytes,
         source_id="example:causal-sequence",
@@ -143,6 +144,7 @@ def capture_state(memory, model, graph, *, position, parent=None, state_kind="re
         "neural_graph_digest": graph.digest,
         "state_payload_digest": payload_digest,
         "tensors": sorted(tensor.name for tensor in tensors),
+        "runtime_cursor": cursor_value,
     }
     intention = ObserverIntention(
         ground=model.ref,
@@ -206,6 +208,7 @@ def capture_state(memory, model, graph, *, position, parent=None, state_kind="re
         receipt=receipt,
         tensors=tensors,
         parent=parent,
+        cursor=cursor_value,
     )
     return snapshot, receipt, source, (hidden_bytes, conv_bytes)
 
@@ -366,3 +369,36 @@ def test_model_state_future_expected_revision_returns_explicit_conflict(tmp_path
     first, receipt, _, _ = capture_state(memory, model, graph, position=0)
     with pytest.raises(MemoryConflict, match="stale model-state head"):
         memory.put_model_state(first, receipt, expected_revision=1)
+
+
+def test_model_state_runtime_cursor_is_immutable_digest_bound_and_persistent(tmp_path):
+    memory = PersistentStructuralMemory(tmp_path / "memory")
+    model, graph = model_and_graph()
+    cursor = {
+        "runtime_schema": "vl-i.qwen-causal-head-checkpoint.v1",
+        "head_id": 7,
+        "genesis_digest": "a" * 64,
+        "causal_chain_digest": "b" * 64,
+        "native_position": 0,
+    }
+    snapshot, receipt, _, _ = capture_state(
+        memory, model, graph, position=0, cursor=cursor
+    )
+    with pytest.raises(TypeError):
+        snapshot.cursor["head_id"] = 8
+    memory.put_model_state(snapshot, receipt, expected_revision=0)
+
+    restored_memory = PersistentStructuralMemory(tmp_path / "memory")
+    restored = restored_memory.get_model_state(snapshot.memory_key)
+    assert dict(restored.cursor) == cursor
+    assert restored.digest == snapshot.digest
+
+
+def test_model_state_v2_refuses_snapshot_record_without_runtime_cursor(tmp_path):
+    memory = PersistentStructuralMemory(tmp_path / "memory")
+    model, graph = model_and_graph()
+    snapshot, _, _, _ = capture_state(memory, model, graph, position=0)
+    legacy_shape = snapshot.to_record()
+    legacy_shape.pop("cursor", None)
+    with pytest.raises(ModelStateRefused, match="fields are invalid"):
+        ModelStateSnapshot.from_dict(legacy_shape)
