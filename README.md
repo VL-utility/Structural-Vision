@@ -2,17 +2,16 @@
 
 **A research implementation of data vision: observing arbitrary information through a shared, inspectable latent structural model.**
 
-> Vision can mean constructing an internal geometry of what has been observed.
+> Constructing an internal geometry of what has been observed.
 
 Structural Vision is a general-purpose observer for web pages, images, spreadsheets, documents, structured data, and raw byte streams. It identifies structure, preserves relationships and provenance, forms an internal representation, predicts incoming observations, and directs attention toward uncertainty and deviation.
 
-Version **0.0.2** brings together two execution paths: a deterministic batch observer for whole-source and relational analysis, and a predict-before-update streaming observer with fast and slow traces, per-step latency receipts, restorable state, and an exact finite future-observation quotient. Each component exposes an inspectable contract and can be measured independently.
 
 ---
 
 ## The central idea
 
-A webpage, spreadsheet, image, and byte stream have different native geometries:
+A webpage, spreadsheet, video, image, and byte stream have different native geometries:
 
 - A webpage has hierarchy, text, attributes, layout, and links.
 - A spreadsheet has cells, rows, columns, formulas, and dependencies.
