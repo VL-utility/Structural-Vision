@@ -9,6 +9,20 @@ from .adapters import (
     TextAdapter,
     observe_payload,
 )
+from .contracts import (
+    ContractError,
+    EpistemicStatus,
+    GroundRef,
+    GroundSpec,
+    LensSpec,
+    ObservationReceipt,
+    ObserverIntention,
+    RealizerSpec,
+    RepresentationRef,
+    ResourceVector,
+    SourceRef,
+    SourceScope,
+)
 from .engine import InspectionResult, StructuralVision
 from .models import Observation, ObservationUnit, Provenance, Relationship
 from .quotient import (
@@ -19,6 +33,18 @@ from .quotient import (
 from .streaming import LatencyBreakdown, OnlineObserver, StreamRoute, StreamStep
 
 __all__ = [
+    "ContractError",
+    "EpistemicStatus",
+    "GroundRef",
+    "GroundSpec",
+    "LensSpec",
+    "ObservationReceipt",
+    "ObserverIntention",
+    "RealizerSpec",
+    "RepresentationRef",
+    "ResourceVector",
+    "SourceRef",
+    "SourceScope",
     "BytesAdapter",
     "HTMLAdapter",
     "ImageAdapter",
