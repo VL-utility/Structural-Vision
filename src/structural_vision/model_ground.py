@@ -16,6 +16,7 @@ from .contracts import (
     SourceScope,
     canonical_digest,
 )
+from .contracts.canonical import freeze_mapping, thaw_json
 from .data_ground import DataGround, DataGroundRefused, MAX_WINDOW
 
 
@@ -383,13 +384,25 @@ class SafetensorsHeader:
         except KeyError as exc:
             raise ModelGroundRefused(f"tensor {name!r} is absent from the observed header") from exc
 
-    def tensor_range_ground(self, name: str, data: bytes) -> DataGround:
-        """Bind supplied tensor bytes to the exact declared absolute file range."""
+    def tensor_range_ground(
+        self,
+        name: str,
+        data: bytes,
+        *,
+        range_offset: int = 0,
+    ) -> DataGround:
+        """Bind one bounded observed window to its exact absolute tensor coordinates."""
         descriptor = self.tensor(name)
         if type(data) is not bytes:
             raise ModelGroundRefused("tensor range data must be immutable bytes")
-        if len(data) != descriptor.byte_length:
-            raise ModelGroundRefused("observed tensor bytes differ from the declared tensor range length")
+        if len(data) > MAX_WINDOW:
+            raise ModelGroundRefused(f"tensor range window exceeds {MAX_WINDOW} bytes")
+        if type(range_offset) is not int or range_offset < 0:
+            raise ModelGroundRefused("tensor range_offset must be a non-negative integer")
+        if range_offset > descriptor.byte_length or len(data) > descriptor.byte_length - range_offset:
+            raise ModelGroundRefused("observed tensor window exceeds its declared tensor range")
+        absolute_start = descriptor.absolute_start + range_offset
+        absolute_end = absolute_start + len(data)
         try:
             return DataGround.from_bytes(
                 data,
@@ -397,17 +410,21 @@ class SafetensorsHeader:
                 revision=self.model_file.revision,
                 scope=SourceScope.VERIFIED_RANGE,
                 locator={
-                    "byte_start": descriptor.absolute_start,
-                    "byte_end": descriptor.absolute_end,
+                    "byte_start": absolute_start,
+                    "byte_end": absolute_end,
                     "file_path": self.model_file.file_path,
                     "file_size": self.model_file.file_size,
                     "tensor_name": name,
+                    "tensor_start": descriptor.absolute_start,
+                    "tensor_end": descriptor.absolute_end,
+                    "tensor_range_offset": range_offset,
                     "model_file_digest": self.model_file.digest,
                 },
                 provenance={
                     "adapter": "safetensors-tensor-range.v1",
                     "model_file_digest": self.model_file.digest,
                     "header_digest": self.header_digest,
+                    "tensor_descriptor_digest": descriptor.digest,
                 },
             )
         except DataGroundRefused as exc:
@@ -445,6 +462,13 @@ class ModelGroundSpec:
             raise ContractError("revision must be a non-empty string")
         if not isinstance(self.architecture, Mapping):
             raise ContractError("architecture must be a mapping")
+        if (
+            type(self.tensor_directory_digest) is not str
+            or len(self.tensor_directory_digest) != 64
+            or any(character not in "0123456789abcdef" for character in self.tensor_directory_digest)
+        ):
+            raise ContractError("tensor_directory_digest must be a lowercase SHA-256 digest")
+        object.__setattr__(self, "architecture", freeze_mapping(self.architecture, "architecture"))
         files = tuple(self.files)
         if not files or any(not isinstance(item, ModelFileRef) for item in files):
             raise ContractError("ModelGroundSpec requires at least one ModelFileRef")
@@ -454,12 +478,49 @@ class ModelGroundSpec:
             raise ContractError("ModelGroundSpec files must match model identity and revision")
         object.__setattr__(self, "files", tuple(sorted(files, key=lambda item: item.file_path)))
 
+    @classmethod
+    def from_headers(
+        cls,
+        *,
+        model_id: str,
+        revision: str,
+        architecture: Mapping[str, Any],
+        headers: tuple[SafetensorsHeader, ...],
+    ) -> "ModelGroundSpec":
+        ordered_headers = tuple(sorted(headers, key=lambda item: item.model_file.file_path))
+        if not ordered_headers:
+            raise ContractError("ModelGroundSpec requires at least one Safetensors header")
+        tensor_directory_digest = canonical_digest(
+            "structural-vision.model-tensor-directory.v1",
+            {
+                "files": [
+                    {
+                        "file_path": header.model_file.file_path,
+                        "model_file_digest": header.model_file.digest,
+                        "header_digest": header.header_digest,
+                        "tensors": {
+                            name: descriptor.digest
+                            for name, descriptor in header.tensors.items()
+                        },
+                    }
+                    for header in ordered_headers
+                ],
+            },
+        )
+        return cls(
+            model_id=model_id,
+            revision=revision,
+            architecture=architecture,
+            files=tuple(header.model_file for header in ordered_headers),
+            tensor_directory_digest=tensor_directory_digest,
+        )
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "schema": self.SCHEMA,
             "model_id": self.model_id,
             "revision": self.revision,
-            "architecture": dict(self.architecture),
+            "architecture": thaw_json(self.architecture),
             "files": [item.to_dict() for item in self.files],
             "tensor_directory_digest": self.tensor_directory_digest,
         }
