@@ -1,0 +1,469 @@
+"""Model-file Grounds and bounded Safetensors header/range interpretation."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+import hashlib
+import json
+import math
+from typing import Any
+
+from .contracts import (
+    ContractError,
+    RepresentationRef,
+    SourceRef,
+    SourceScope,
+    canonical_digest,
+)
+from .data_ground import DataGround, DataGroundRefused, MAX_WINDOW
+
+
+SAFETENSORS_HEADER_SCHEMA = "structural-vision.safetensors-header.v1"
+MODEL_FILE_SCHEMA = "structural-vision.model-file-ref.v1"
+TENSOR_SCHEMA = "structural-vision.tensor-descriptor.v1"
+MODEL_GROUND_SCHEMA = "structural-vision.model-ground-spec.v1"
+MAX_HEADER_BYTES = 16 * 1024 * 1024
+
+# Width in bytes for the scalar dtypes admitted by this parser.
+DTYPE_WIDTHS: dict[str, int] = {
+    "BOOL": 1,
+    "U8": 1,
+    "I8": 1,
+    "F8_E4M3": 1,
+    "F8_E5M2": 1,
+    "U16": 2,
+    "I16": 2,
+    "F16": 2,
+    "BF16": 2,
+    "U32": 4,
+    "I32": 4,
+    "F32": 4,
+    "U64": 8,
+    "I64": 8,
+    "F64": 8,
+}
+
+
+class ModelGroundRefused(ValueError):
+    """Model metadata, tensor coordinates, or source-range evidence is inadmissible."""
+
+
+def _strict_json_object(raw: bytes) -> dict[str, Any]:
+    def unique_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in result:
+                raise ModelGroundRefused(f"duplicate JSON key {key!r} in Safetensors header")
+            result[key] = value
+        return result
+
+    def reject_constant(value: str) -> Any:
+        raise ModelGroundRefused(f"non-finite JSON constant {value!r} in Safetensors header")
+
+    try:
+        result = json.loads(
+            raw.decode("utf-8", errors="strict"),
+            object_pairs_hook=unique_pairs,
+            parse_constant=reject_constant,
+        )
+    except ModelGroundRefused:
+        raise
+    except (UnicodeError, json.JSONDecodeError, RecursionError, ValueError, TypeError) as exc:
+        raise ModelGroundRefused("Safetensors header is not strict UTF-8 JSON") from exc
+    if not isinstance(result, dict):
+        raise ModelGroundRefused("Safetensors header root must be an object")
+    return result
+
+
+def _strict_nonnegative_int(value: Any, name: str) -> int:
+    if type(value) is not int or value < 0:
+        raise ModelGroundRefused(f"{name} must be a non-negative integer")
+    return value
+
+
+@dataclass(frozen=True, slots=True)
+class ModelFileRef:
+    """Pinned model file identity plus the exact observed Safetensors header capture."""
+
+    model_id: str
+    revision: str
+    file_path: str
+    file_size: int
+    header_source: SourceRef
+    data_start: int
+    header_length: int
+
+    SCHEMA = MODEL_FILE_SCHEMA
+
+    def __post_init__(self) -> None:
+        for value, name in (
+            (self.model_id, "model_id"),
+            (self.revision, "revision"),
+            (self.file_path, "file_path"),
+        ):
+            if type(value) is not str or not value.strip():
+                raise ContractError(f"{name} must be a non-empty string")
+        if type(self.file_size) is not int or self.file_size < 8:
+            raise ContractError("file_size must be an integer of at least 8 bytes")
+        if type(self.data_start) is not int or type(self.header_length) is not int:
+            raise ContractError("data_start and header_length must be integers")
+        if self.header_length < 2 or self.data_start != 8 + self.header_length:
+            raise ContractError("Safetensors data_start must equal 8 + header_length")
+        if self.data_start > self.file_size:
+            raise ContractError("Safetensors header extends beyond the declared file size")
+        if not isinstance(self.header_source, SourceRef):
+            raise ContractError("header_source must be a SourceRef")
+        if self.header_source.scope is not SourceScope.PARTIAL_CAPTURE:
+            raise ContractError("model header source must use partial-capture scope")
+        locator = self.header_source.locator
+        if locator.get("byte_start") != 0 or locator.get("byte_end") != self.data_start:
+            raise ContractError("header source locator must cover the exact Safetensors prefix")
+        if locator.get("file_path") != self.file_path or locator.get("file_size") != self.file_size:
+            raise ContractError("header source locator differs from model file identity")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "schema": self.SCHEMA,
+            "model_id": self.model_id,
+            "revision": self.revision,
+            "file_path": self.file_path,
+            "file_size": self.file_size,
+            "header_source": self.header_source.to_dict(),
+            "data_start": self.data_start,
+            "header_length": self.header_length,
+        }
+
+    @property
+    def digest(self) -> str:
+        return canonical_digest(self.SCHEMA, self.to_dict())
+
+
+@dataclass(frozen=True, slots=True)
+class TensorDescriptor:
+    """Typed tensor identity and absolute byte coordinates within one pinned model file."""
+
+    name: str
+    dtype: str
+    shape: tuple[int, ...]
+    relative_start: int
+    relative_end: int
+    absolute_start: int
+    absolute_end: int
+    data_start: int
+    model_file_digest: str
+    element_width: int | None
+
+    SCHEMA = TENSOR_SCHEMA
+
+    def __post_init__(self) -> None:
+        if type(self.name) is not str or not self.name:
+            raise ContractError("tensor name must be a non-empty string")
+        if type(self.dtype) is not str or not self.dtype:
+            raise ContractError("tensor dtype must be a non-empty string")
+        shape = tuple(self.shape)
+        if any(type(dim) is not int or dim < 0 for dim in shape):
+            raise ContractError("tensor shape dimensions must be non-negative integers")
+        object.__setattr__(self, "shape", shape)
+        for value, name in (
+            (self.relative_start, "relative_start"),
+            (self.relative_end, "relative_end"),
+            (self.absolute_start, "absolute_start"),
+            (self.absolute_end, "absolute_end"),
+            (self.data_start, "data_start"),
+        ):
+            if type(value) is not int or value < 0:
+                raise ContractError(f"{name} must be a non-negative integer")
+        if self.relative_end < self.relative_start or self.absolute_end < self.absolute_start:
+            raise ContractError("tensor byte range has negative length")
+        if self.absolute_start != self.data_start + self.relative_start:
+            raise ContractError("absolute tensor start is inconsistent with data_start")
+        if self.absolute_end != self.data_start + self.relative_end:
+            raise ContractError("absolute tensor end is inconsistent with data_start")
+        if self.element_width is not None and (type(self.element_width) is not int or self.element_width <= 0):
+            raise ContractError("element_width must be positive or None")
+        digest = self.model_file_digest
+        if type(digest) is not str or len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
+            raise ContractError("model_file_digest must be a lowercase SHA-256 digest")
+
+    @property
+    def byte_length(self) -> int:
+        return self.absolute_end - self.absolute_start
+
+    @property
+    def element_count(self) -> int:
+        return math.prod(self.shape)
+
+    @property
+    def byte_size_verified_from_shape(self) -> bool:
+        return (
+            self.element_width is not None
+            and self.element_count * self.element_width == self.byte_length
+        )
+
+    @property
+    def numerical_dtype_admitted(self) -> bool:
+        return self.element_width is not None and self.byte_size_verified_from_shape
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "schema": self.SCHEMA,
+            "name": self.name,
+            "dtype": self.dtype,
+            "shape": list(self.shape),
+            "relative_start": self.relative_start,
+            "relative_end": self.relative_end,
+            "absolute_start": self.absolute_start,
+            "absolute_end": self.absolute_end,
+            "data_start": self.data_start,
+            "model_file_digest": self.model_file_digest,
+            "element_width": self.element_width,
+            "byte_length": self.byte_length,
+            "element_count": self.element_count,
+            "numerical_dtype_admitted": self.numerical_dtype_admitted,
+        }
+
+    @property
+    def digest(self) -> str:
+        return canonical_digest(self.SCHEMA, self.to_dict())
+
+
+@dataclass(frozen=True, slots=True)
+class SafetensorsHeader:
+    """Parsed, source-bound Safetensors header and non-overlapping tensor directory."""
+
+    model_file: ModelFileRef
+    metadata: Mapping[str, str]
+    tensors: Mapping[str, TensorDescriptor]
+    header_digest: str
+
+    SCHEMA = SAFETENSORS_HEADER_SCHEMA
+
+    def __post_init__(self) -> None:
+        metadata = dict(self.metadata)
+        if any(type(key) is not str or type(value) is not str for key, value in metadata.items()):
+            raise ModelGroundRefused("Safetensors metadata entries must be string-to-string")
+        tensors = dict(self.tensors)
+        if any(name != descriptor.name for name, descriptor in tensors.items()):
+            raise ModelGroundRefused("tensor directory keys must match descriptor names")
+        if any(descriptor.model_file_digest != self.model_file.digest for descriptor in tensors.values()):
+            raise ModelGroundRefused("tensor descriptor belongs to a different model file")
+        expected = canonical_digest(
+            self.SCHEMA,
+            {
+                "model_file": self.model_file.to_dict(),
+                "metadata": metadata,
+                "tensors": {name: descriptor.to_dict() for name, descriptor in sorted(tensors.items())},
+            },
+        )
+        if self.header_digest != expected:
+            raise ModelGroundRefused("Safetensors header identity digest mismatch")
+        object.__setattr__(self, "metadata", dict(sorted(metadata.items())))
+        object.__setattr__(self, "tensors", dict(sorted(tensors.items())))
+
+    @classmethod
+    def from_prefix(
+        cls,
+        prefix: bytes,
+        *,
+        model_id: str,
+        revision: str,
+        file_path: str,
+        file_size: int,
+    ) -> "SafetensorsHeader":
+        if type(prefix) is not bytes or len(prefix) < 8:
+            raise ModelGroundRefused("Safetensors prefix requires immutable bytes and an 8-byte length field")
+        if type(file_size) is not int or file_size < len(prefix):
+            raise ModelGroundRefused("declared model file size is smaller than observed prefix")
+        header_length = int.from_bytes(prefix[:8], "little", signed=False)
+        if not 2 <= header_length <= MAX_HEADER_BYTES:
+            raise ModelGroundRefused("Safetensors header length is outside the bounded header domain")
+        data_start = 8 + header_length
+        if data_start > file_size or len(prefix) < data_start:
+            raise ModelGroundRefused("observed prefix does not contain the complete declared Safetensors header")
+        header_bytes = prefix[8:data_start]
+        raw_header = _strict_json_object(header_bytes)
+        metadata_raw = raw_header.pop("__metadata__", {})
+        if not isinstance(metadata_raw, dict):
+            raise ModelGroundRefused("Safetensors __metadata__ must be an object")
+        metadata: dict[str, str] = {}
+        for key, value in metadata_raw.items():
+            if type(key) is not str or type(value) is not str:
+                raise ModelGroundRefused("Safetensors metadata must contain string-to-string entries")
+            metadata[key] = value
+
+        header_source = SourceRef.from_bytes(
+            prefix[:data_start],
+            source_id=f"{model_id}:{file_path}:header",
+            revision=revision,
+            scope=SourceScope.PARTIAL_CAPTURE,
+            locator={
+                "byte_start": 0,
+                "byte_end": data_start,
+                "file_path": file_path,
+                "file_size": file_size,
+            },
+            provenance={"adapter": "safetensors-header.v1", "model_id": model_id},
+        )
+        model_file = ModelFileRef(
+            model_id=model_id,
+            revision=revision,
+            file_path=file_path,
+            file_size=file_size,
+            header_source=header_source,
+            data_start=data_start,
+            header_length=header_length,
+        )
+
+        descriptors: dict[str, TensorDescriptor] = {}
+        intervals: list[tuple[int, int, str]] = []
+        for name, raw_descriptor in raw_header.items():
+            if type(name) is not str or not name:
+                raise ModelGroundRefused("tensor names must be non-empty strings")
+            if not isinstance(raw_descriptor, dict):
+                raise ModelGroundRefused(f"tensor {name!r} descriptor must be an object")
+            if set(raw_descriptor) != {"dtype", "shape", "data_offsets"}:
+                raise ModelGroundRefused(f"tensor {name!r} descriptor fields are invalid")
+            dtype = raw_descriptor["dtype"]
+            shape_raw = raw_descriptor["shape"]
+            offsets = raw_descriptor["data_offsets"]
+            if type(dtype) is not str or not dtype:
+                raise ModelGroundRefused(f"tensor {name!r} dtype must be a non-empty string")
+            if not isinstance(shape_raw, list):
+                raise ModelGroundRefused(f"tensor {name!r} shape must be an array")
+            shape = tuple(_strict_nonnegative_int(value, f"tensor {name!r} dimension") for value in shape_raw)
+            if not isinstance(offsets, list) or len(offsets) != 2:
+                raise ModelGroundRefused(f"tensor {name!r} data_offsets must contain [start, end]")
+            start = _strict_nonnegative_int(offsets[0], f"tensor {name!r} start")
+            end = _strict_nonnegative_int(offsets[1], f"tensor {name!r} end")
+            if end < start or data_start + end > file_size:
+                raise ModelGroundRefused(f"tensor {name!r} data range exceeds the declared model file")
+            width = DTYPE_WIDTHS.get(dtype)
+            descriptor = TensorDescriptor(
+                name=name,
+                dtype=dtype,
+                shape=shape,
+                relative_start=start,
+                relative_end=end,
+                absolute_start=data_start + start,
+                absolute_end=data_start + end,
+                data_start=data_start,
+                model_file_digest=model_file.digest,
+                element_width=width,
+            )
+            if width is not None and descriptor.element_count * width != descriptor.byte_length:
+                raise ModelGroundRefused(f"tensor {name!r} shape/dtype byte size differs from its range")
+            intervals.append((start, end, name))
+            descriptors[name] = descriptor
+
+        ordered_intervals = sorted(intervals)
+        previous_end = 0
+        previous_name = ""
+        for start, end, name in ordered_intervals:
+            if start < previous_end:
+                raise ModelGroundRefused(
+                    f"tensor ranges overlap: {previous_name!r} and {name!r}"
+                )
+            previous_end = end
+            previous_name = name
+
+        header_digest = canonical_digest(
+            cls.SCHEMA,
+            {
+                "model_file": model_file.to_dict(),
+                "metadata": metadata,
+                "tensors": {name: descriptor.to_dict() for name, descriptor in sorted(descriptors.items())},
+            },
+        )
+        return cls(model_file, metadata, descriptors, header_digest)
+
+    def tensor(self, name: str) -> TensorDescriptor:
+        try:
+            return self.tensors[name]
+        except KeyError as exc:
+            raise ModelGroundRefused(f"tensor {name!r} is absent from the observed header") from exc
+
+    def tensor_range_ground(self, name: str, data: bytes) -> DataGround:
+        """Bind supplied tensor bytes to the exact declared absolute file range."""
+        descriptor = self.tensor(name)
+        if type(data) is not bytes:
+            raise ModelGroundRefused("tensor range data must be immutable bytes")
+        if len(data) != descriptor.byte_length:
+            raise ModelGroundRefused("observed tensor bytes differ from the declared tensor range length")
+        try:
+            return DataGround.from_bytes(
+                data,
+                source_id=f"{self.model_file.model_id}:{self.model_file.file_path}:{name}",
+                revision=self.model_file.revision,
+                scope=SourceScope.VERIFIED_RANGE,
+                locator={
+                    "byte_start": descriptor.absolute_start,
+                    "byte_end": descriptor.absolute_end,
+                    "file_path": self.model_file.file_path,
+                    "file_size": self.model_file.file_size,
+                    "tensor_name": name,
+                    "model_file_digest": self.model_file.digest,
+                },
+                provenance={
+                    "adapter": "safetensors-tensor-range.v1",
+                    "model_file_digest": self.model_file.digest,
+                    "header_digest": self.header_digest,
+                },
+            )
+        except DataGroundRefused as exc:
+            raise ModelGroundRefused("tensor range failed DataGround admission") from exc
+
+    def representation(self) -> RepresentationRef:
+        return RepresentationRef.from_payload(
+            "structural-vision.safetensors-header",
+            "1",
+            {
+                "model_file": self.model_file.to_dict(),
+                "metadata": dict(self.metadata),
+                "tensors": {name: descriptor.to_dict() for name, descriptor in self.tensors.items()},
+                "header_digest": self.header_digest,
+            },
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ModelGroundSpec:
+    """Versioned model architecture Ground linked to pinned file headers and tensor schemas."""
+
+    model_id: str
+    revision: str
+    architecture: Mapping[str, Any]
+    files: tuple[ModelFileRef, ...]
+    tensor_directory_digest: str
+
+    SCHEMA = MODEL_GROUND_SCHEMA
+
+    def __post_init__(self) -> None:
+        if type(self.model_id) is not str or not self.model_id.strip():
+            raise ContractError("model_id must be a non-empty string")
+        if type(self.revision) is not str or not self.revision.strip():
+            raise ContractError("revision must be a non-empty string")
+        if not isinstance(self.architecture, Mapping):
+            raise ContractError("architecture must be a mapping")
+        files = tuple(self.files)
+        if not files or any(not isinstance(item, ModelFileRef) for item in files):
+            raise ContractError("ModelGroundSpec requires at least one ModelFileRef")
+        if len({(item.file_path, item.digest) for item in files}) != len(files):
+            raise ContractError("ModelGroundSpec file identities must be unique")
+        if any(item.model_id != self.model_id or item.revision != self.revision for item in files):
+            raise ContractError("ModelGroundSpec files must match model identity and revision")
+        object.__setattr__(self, "files", tuple(sorted(files, key=lambda item: item.file_path)))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "schema": self.SCHEMA,
+            "model_id": self.model_id,
+            "revision": self.revision,
+            "architecture": dict(self.architecture),
+            "files": [item.to_dict() for item in self.files],
+            "tensor_directory_digest": self.tensor_directory_digest,
+        }
+
+    @property
+    def digest(self) -> str:
+        return canonical_digest(self.SCHEMA, self.to_dict())
