@@ -9,7 +9,12 @@ from pathlib import Path
 import threading
 from typing import Any, Mapping
 
-from .contracts import canonical_bytes, canonical_digest
+from .contracts import (
+    GroundSpec,
+    ObservationReceipt,
+    canonical_bytes,
+    canonical_digest,
+)
 from .storage import (
     BlobRef,
     ContentAddressedPageStore,
@@ -335,6 +340,94 @@ class PersistentStructuralMemory:
             }
             atomic_write(self.checkpoint_path, canonical_bytes(payload) + b"\n")
             return self.checkpoint_path
+
+    def put_ground_spec(
+        self,
+        key: str,
+        spec: GroundSpec,
+        *,
+        expected_revision: int,
+    ) -> MemoryRevision:
+        """Store a validated immutable Ground specification with its canonical digest."""
+        if not isinstance(spec, GroundSpec):
+            raise MemoryAdmissionError("put_ground_spec requires a GroundSpec")
+        value = {
+            "schema": "structural-vision.memory-ground-spec.v1",
+            "ground": spec.to_dict(),
+            "ground_digest": spec.digest,
+        }
+        return self.put(key, value, expected_revision=expected_revision)
+
+    def get_ground_spec(
+        self,
+        key: str,
+        *,
+        revision: int | None = None,
+    ) -> GroundSpec:
+        """Load and reconstruct a GroundSpec after checking its canonical identity."""
+        value = self.get(key, revision=revision)
+        expected_schema = "structural-vision.memory-ground-spec.v1"
+        if not isinstance(value, dict) or value.get("schema") != expected_schema:
+            raise MemoryIntegrityError("memory object is not a GroundSpec record")
+        payload = value.get("ground")
+        if not isinstance(payload, dict):
+            raise MemoryIntegrityError("GroundSpec record payload is malformed")
+        try:
+            spec = GroundSpec(
+                ground_id=payload["ground_id"],
+                revision=payload["revision"],
+                language=payload["language"],
+                state_space=payload["state_space"],
+                transitions=tuple(payload["transitions"]),
+                invariants=tuple(payload["invariants"]),
+                observers=tuple(payload["observers"]),
+                cost_model=payload["cost_model"],
+                evidence=payload["evidence"],
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise MemoryIntegrityError("GroundSpec record cannot be reconstructed") from exc
+        if spec.digest != value.get("ground_digest"):
+            raise MemoryIntegrityError("GroundSpec canonical digest mismatch")
+        return spec
+
+    def put_receipt(
+        self,
+        key: str,
+        receipt: ObservationReceipt,
+        *,
+        expected_revision: int,
+    ) -> MemoryRevision:
+        """Store a valid observation receipt under an immutable memory revision."""
+        if not isinstance(receipt, ObservationReceipt) or not receipt.verify():
+            raise MemoryAdmissionError("put_receipt requires a valid ObservationReceipt")
+        value = {
+            "schema": "structural-vision.memory-observation-receipt.v1",
+            "receipt": receipt.to_dict(),
+            "receipt_digest": receipt.receipt_digest,
+        }
+        return self.put(key, value, expected_revision=expected_revision)
+
+    def get_receipt(
+        self,
+        key: str,
+        *,
+        revision: int | None = None,
+    ) -> dict[str, Any]:
+        """Load and verify the immutable receipt payload and its content digest."""
+        value = self.get(key, revision=revision)
+        if (
+            not isinstance(value, dict)
+            or value.get("schema") != "structural-vision.memory-observation-receipt.v1"
+        ):
+            raise MemoryIntegrityError("memory object is not an ObservationReceipt record")
+        receipt = value.get("receipt")
+        if not isinstance(receipt, dict):
+            raise MemoryIntegrityError("ObservationReceipt record payload is malformed")
+        body = {name: item for name, item in receipt.items() if name != "receipt_digest"}
+        expected = canonical_digest(ObservationReceipt.SCHEMA, body)
+        if value.get("receipt_digest") != expected or receipt.get("receipt_digest") != expected:
+            raise MemoryIntegrityError("ObservationReceipt digest mismatch")
+        return receipt
 
     def store_blob(self, data: bytes) -> BlobRef:
         return self.pages.put_blob(data)
