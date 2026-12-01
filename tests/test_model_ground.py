@@ -202,3 +202,55 @@ def test_model_ground_spec_requires_matching_model_revision():
             files=(parsed.model_file,),
             tensor_directory_digest="0" * 64,
         )
+
+
+def test_model_ground_and_tensor_window_persist_with_source_identity(tmp_path):
+    from structural_vision import PersistentStructuralMemory
+
+    header = {"embedding": {"dtype": "F16", "shape": [4], "data_offsets": [0, 8]}}
+    prefix, file_size = safetensors_prefix(header, 8)
+    parsed = SafetensorsHeader.from_prefix(
+        prefix,
+        model_id="example/persisted-model",
+        revision="commit-7",
+        file_path="model.safetensors",
+        file_size=file_size,
+    )
+    model_ground = ModelGroundSpec.from_headers(
+        model_id="example/persisted-model",
+        revision="commit-7",
+        architecture={"model_type": "fixture", "hidden_size": 4},
+        headers=(parsed,),
+    )
+    tensor_data = b"\x00\x01\x02\x03\x04\x05\x06\x07"
+    observed = parsed.tensor_range_ground("embedding", tensor_data)
+
+    memory = PersistentStructuralMemory(tmp_path / "memory")
+    memory.put_model_ground("models/example", model_ground, expected_revision=0)
+    blob = memory.store_blob(observed.data)
+    memory.put(
+        "models/example/tensors/embedding/range-0",
+        {
+            "source_ref": observed.source.to_dict(),
+            "data_ground_digest": observed.digest,
+            "tensor_descriptor": parsed.tensor("embedding").to_dict(),
+            "blob_ref": blob.to_dict(),
+        },
+        expected_revision=0,
+    )
+
+    restored = PersistentStructuralMemory(tmp_path / "memory")
+    assert restored.get_model_ground("models/example") == model_ground.to_dict()
+    tensor_record = restored.get("models/example/tensors/embedding/range-0")
+    assert restored.load_blob(blob) == tensor_data
+    assert tensor_record["source_ref"]["content_digest"] == observed.source.content_digest
+    assert tensor_record["tensor_descriptor"]["model_file_digest"] == parsed.model_file.digest
+
+
+def test_model_ground_memory_rejects_wrong_record_kind(tmp_path):
+    from structural_vision import MemoryIntegrityError, PersistentStructuralMemory
+
+    memory = PersistentStructuralMemory(tmp_path / "memory")
+    memory.put("ordinary", {"value": 1}, expected_revision=0)
+    with pytest.raises(MemoryIntegrityError, match="not a ModelGroundSpec"):
+        memory.get_model_ground("ordinary")
