@@ -317,6 +317,8 @@ class FiniteGroundDocument:
                 "action_count": len(self.actions),
                 "quotient_state_count": quotient.state_count,
                 "witness_pair_count": len(witnesses),
+                "measured_resource_dimensions": ["latency_ns", "bytes_read"],
+                "budget_enforced_dimensions": ["latency_ns", "bytes_read"],
             },
         )
         if not quotient.verify(system) or not receipt.verify():
