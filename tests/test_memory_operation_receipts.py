@@ -1,7 +1,5 @@
 """Measured, immutable operation receipts for Structural Memory."""
 
-import json
-
 import pytest
 
 from structural_vision.contracts import canonical_bytes
@@ -157,3 +155,35 @@ def test_measured_binary_read_binds_content_digest_without_materializing_json(tm
     assert receipt.result_digest is not None
     assert receipt.io.page_read_ops == 1
     assert receipt.io.page_bytes_read == len(payload) + 4
+
+
+
+def test_failed_atomic_object_write_is_included_as_submitted_io(tmp_path, monkeypatch):
+    import structural_vision.memory as memory_module
+
+    memory = PersistentStructuralMemory(tmp_path / "memory")
+    value = {"object": "orphaned"}
+    digest = __import__("hashlib").sha256(canonical_bytes(value)).hexdigest()
+    target = memory._object_path(digest)
+    original_atomic_write = memory_module.atomic_write
+
+    def replace_then_interrupt(path, data):
+        original_atomic_write(path, data)
+        if path == target:
+            raise OSError("simulated post-replacement interruption")
+
+    with pytest.raises(OSError, match="post-replacement"):
+        with memory.measure("memory.put.interrupted") as measured:
+            monkeypatch.setattr(memory_module, "atomic_write", replace_then_interrupt)
+            try:
+                memory.put("orphan", value, expected_revision=0)
+            finally:
+                monkeypatch.setattr(memory_module, "atomic_write", original_atomic_write)
+
+    receipt = measured.receipt
+    assert receipt is not None
+    assert receipt.status == "failed"
+    assert receipt.io.object_write_ops == 1
+    assert receipt.io.object_bytes_written == len(canonical_bytes(value))
+    assert receipt.io.journal_write_ops == 0
+    assert PersistentStructuralMemory(tmp_path / "memory").keys() == ()
