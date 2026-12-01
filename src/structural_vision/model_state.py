@@ -14,6 +14,7 @@ from .contracts import (
     ObservationReceipt,
     canonical_digest,
 )
+from .contracts.canonical import thaw_json
 from .model_ground import DTYPE_BITS, ModelGroundSpec
 from .neural_graph import NeuralGraphSpec
 from .storage import BlobRef, ContentAddressedPageStore, PAGE_SIZE
@@ -271,7 +272,7 @@ class ModelStateSnapshot:
             or parent.position + 1 != position
         ):
             raise ModelStateRefused("parent snapshot does not belong to the same causal state stream")
-        return cls(
+        snapshot = cls(
             model_id=model_ground.model_id,
             model_revision=model_ground.revision,
             model_ground_digest=model_ground.digest,
@@ -285,6 +286,35 @@ class ModelStateSnapshot:
             tensors=tensors,
             parent_snapshot_digest=parent.digest if parent is not None else None,
             parent_position=parent.position if parent is not None else None,
+        )
+        if receipt.output_digest != snapshot.state_payload_digest:
+            raise ModelStateRefused("receipt output digest does not bind the exact state tensor set")
+        expected_observation = {
+            "kind": "model-state-snapshot",
+            "sequence_id": sequence_id,
+            "state_kind": state_kind,
+            "position": position,
+            "input_prefix_digest": input_prefix_digest,
+            "model_ground_digest": model_ground.digest,
+            "neural_graph_digest": graph.digest,
+            "state_payload_digest": snapshot.state_payload_digest,
+            "tensors": [tensor.name for tensor in snapshot.tensors],
+        }
+        if (
+            receipt.intention.task != "model-state.capture.v1"
+            or receipt.intention.subject.content_digest != input_prefix_digest
+            or thaw_json(receipt.intention.observation) != expected_observation
+            or receipt.intention.projection != tuple(tensor.name for tensor in snapshot.tensors)
+        ):
+            raise ModelStateRefused("receipt intention does not bind this causal state snapshot")
+        return snapshot
+
+    @property
+    def state_payload_digest(self) -> str:
+        """Digest of the typed tensor set, excluding position and sequence metadata."""
+        return canonical_digest(
+            "structural-vision.model-state-payload.v1",
+            {"tensors": [tensor.to_dict() for tensor in self.tensors]},
         )
 
     @property
