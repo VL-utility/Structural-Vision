@@ -7,6 +7,7 @@ implements Structural Vision's finite-observer quotient protocol.
 from __future__ import annotations
 
 import ctypes
+from dataclasses import dataclass
 import hashlib
 import json
 from pathlib import Path
@@ -64,22 +65,15 @@ def _reject_constant(token: str) -> Any:
     raise Rule90GroundRefused(f"non-finite JSON number {token!r} is not admitted")
 
 
+@dataclass(frozen=True, slots=True)
 class Rule90Ground:
     """Parsed, source-bound initial state and operation parameters for Rule 90."""
 
-    def __init__(
-        self,
-        data_ground: DataGround,
-        cells: tuple[int, ...],
-        steps: int,
-        ground: GroundSpec,
-        representation: RepresentationRef,
-    ) -> None:
-        self.data_ground = data_ground
-        self.cells = cells
-        self.steps = steps
-        self.ground = ground
-        self.representation = representation
+    data_ground: DataGround
+    cells: tuple[int, ...]
+    steps: int
+    ground: GroundSpec
+    representation: RepresentationRef
 
     @classmethod
     def from_data_ground(cls, data_ground: DataGround) -> "Rule90Ground":
@@ -352,6 +346,11 @@ class VLCoreNativeRule90Realizer:
         if not self.supports(request):
             raise RealizationError("vl-core Rule 90 does not support this request")
         document = self._document(request)
+        estimate = self.estimate(request)
+        if not estimate.within(request.intention.budget):
+            raise RealizationError(
+                "vl-core Rule 90 resource estimate exceeds the intention budget"
+            )
         size = len(document.cells)
         input_buffer = (ctypes.c_uint8 * size)(*document.cells)
         output_buffer = (ctypes.c_uint8 * size)()
@@ -372,10 +371,10 @@ class VLCoreNativeRule90Realizer:
         output_cells = tuple(int(value) for value in output_buffer)
         output_payload = document.output_payload(output_cells)
         output_digest = canonical_digest(RULE90_OUTPUT_DOMAIN, output_payload)
+        # Only latency and source bytes are measured at this boundary. Kernel
+        # operations and native working memory remain estimates in metadata.
         resources = ResourceVector(
             latency_ns=elapsed,
-            compute_ops=document.estimated_kernel_ops,
-            memory_bytes=document.estimated_native_working_bytes,
             bytes_read=len(request.data_ground.data),
         )
         if not resources.within(request.intention.budget):
@@ -398,8 +397,13 @@ class VLCoreNativeRule90Realizer:
                 "native_symbol": "vl_rule90_navigate_u8",
                 "native_abi_version": self.ABI_VERSION,
                 "boundary": RULE90_BOUNDARY,
-                "kernel_operation_estimate": "cell_count*max(1,popcount(steps))",
-                "native_working_bytes": "two-kernel-vectors+input-output-buffers",
+                "estimated_compute_ops": document.estimated_kernel_ops,
+                "estimated_native_working_bytes": document.estimated_native_working_bytes,
+                "measured_resource_dimensions": ["latency_ns", "bytes_read"],
+                "unmeasured_resource_dimensions": [
+                    "compute_ops", "memory_bytes", "communication_bytes",
+                    "verification_ops", "recovery_ops",
+                ],
                 "process_memory_overhead": "not_measured",
             },
         )
@@ -470,9 +474,11 @@ class PythonRule90Verifier:
             document = Rule90Ground.from_data_ground(request.data_ground)
         except (Rule90GroundRefused, ValueError):
             return False
+        work = len(document.cells) * document.steps
         return (
             document.matches_intention(request.intention)
-            and len(document.cells) * document.steps <= MAX_VERIFIER_CELL_STEPS
+            and work <= MAX_VERIFIER_CELL_STEPS
+            and work <= request.intention.budget.verification_ops
         )
 
     @staticmethod
@@ -497,6 +503,14 @@ class PythonRule90Verifier:
         document = Rule90Ground.from_data_ground(request.data_ground)
         expected_cells = self._navigate_stepwise(document.cells, document.steps)
         expected_payload = document.output_payload(expected_cells)
+        if (
+            response.receipt.source.digest != request.data_ground.source.digest
+            or response.receipt.intention.digest != request.intention.digest
+            or response.receipt.ground.digest != request.intention.ground.digest
+            or response.receipt.realizer.digest != response.realizer.digest
+        ):
+            self.last_failure = "receipt provenance differs from the requested execution"
+            return False
         if thaw_json(response.output_payload) != expected_payload:
             self.last_failure = "native result differs from independent stepwise Rule 90 execution"
             return False
