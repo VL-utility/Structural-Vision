@@ -24,7 +24,7 @@ Structural Vision's current observation, adapter, batch, streaming, and finite-q
 
 ## Current integration stage
 
-<badge color="success">Architecture intake complete</badge>
+**Architecture intake complete.**
 
 - Source repositories and default-branch snapshots inventoried.
 - Reusable capabilities grouped by shared responsibility.
