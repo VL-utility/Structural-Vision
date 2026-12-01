@@ -35,6 +35,8 @@ class RealizerSpec:
         require_text(self.revision, "revision")
         require_text(self.numerical_semantics, "numerical_semantics")
         require_text(self.evidence_tier, "evidence_tier")
+        if isinstance(self.capabilities, (str, bytes)):
+            raise ContractError("capabilities must be a sequence of labels")
         capabilities = tuple(self.capabilities)
         if any(type(item) is not str or not item.strip() for item in capabilities):
             raise ContractError("capabilities must contain non-empty strings")
