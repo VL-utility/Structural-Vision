@@ -4,7 +4,12 @@ import json
 import pytest
 
 from structural_vision import DataGround, FiniteGroundDocument, ResourceVector
-from structural_vision.contracts import ObservationReceipt, RealizerSpec
+from structural_vision.contracts import (
+    ContractError,
+    ObservationReceipt,
+    RealizerSpec,
+    canonical_digest,
+)
 from structural_vision.realization import (
     RealizationError,
     RealizationRequest,
@@ -163,9 +168,7 @@ class CorruptingPythonRealizer(PythonFiniteObserverRealizer):
     def execute(self, request: RealizationRequest) -> RealizationResponse:
         valid = super().execute(request)
         payload = {**valid.output_payload, "state_count": 99}
-        output_digest = __import__(
-            "structural_vision.contracts", fromlist=["canonical_digest"]
-        ).canonical_digest(valid.output_digest_domain, payload)
+        output_digest = canonical_digest(valid.output_digest_domain, payload)
         receipt = replace(
             valid.receipt,
             output_digest=output_digest,
@@ -194,7 +197,7 @@ def test_request_binds_source_and_intention_identity():
         source_id=request.data_ground.source.source_id,
         revision=request.data_ground.source.revision,
     )
-    with pytest.raises(Exception, match="identities differ"):
+    with pytest.raises(ContractError, match="identities differ"):
         RealizationRequest(
             operation=request.operation,
             data_ground=changed_source,
