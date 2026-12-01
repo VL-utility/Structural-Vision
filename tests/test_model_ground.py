@@ -254,3 +254,15 @@ def test_model_ground_memory_rejects_wrong_record_kind(tmp_path):
     memory.put("ordinary", {"value": 1}, expected_revision=0)
     with pytest.raises(MemoryIntegrityError, match="not a ModelGroundSpec"):
         memory.get_model_ground("ordinary")
+
+
+def test_safetensors_header_directory_is_immutable_after_admission():
+    header = {"weight": {"dtype": "F32", "shape": [1], "data_offsets": [0, 4]}}
+    prefix, file_size = safetensors_prefix(header, 4)
+    parsed = SafetensorsHeader.from_prefix(
+        prefix, model_id="m", revision="r", file_path="f.safetensors", file_size=file_size
+    )
+    with pytest.raises(TypeError):
+        parsed.tensors["other"] = parsed.tensor("weight")
+    with pytest.raises(TypeError):
+        parsed.metadata["format"] = "modified"
