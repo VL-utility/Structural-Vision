@@ -184,7 +184,10 @@ Use VL-I as the model-domain research source and VL-64/E-CPU/The Virtual Layer a
 - [x] Add compare-and-swap sequence revisions, restart restoration, page-by-page digest verification, and bounded state range/chunk reads.
 - [x] Add an optional VL-I Qwen selected-head adapter that stores native convolution/recurrent tensors, native checkpoint digest, head ID, position, genesis, and causal chain.
 - [x] Add protocol-fixture resume parity: compare the next native observation and complete next-state checkpoint after a Structural Memory restart.
-- [ ] Run the adapter against the actual pinned VL-I/VL-64 Qwen trained-weight source and independently initialized qualified navigators.
+- [x] Add one-position multi-head snapshots with per-head native checkpoint digests, recurrent/convolution pages, and shared model/index identity.
+- [x] Add staged all-head token advancement: failed head execution or failed persistence leaves the caller's live mapping unchanged.
+- [x] Add exact initial-checkpoint and next-output/next-state parity for a declared multi-head subset.
+- [ ] Run the adapter with all 48 heads against the actual pinned VL-I/VL-64 Qwen trained-weight source and independently initialized qualified navigators.
 - [ ] Extend the actual Qwen integration from one selected Gated DeltaNet head to all 48 heads, the complete layer/FFN, and full model logits/generation.
 - [ ] Add trained-result memory scoped by model, source bytes, input, intention, precision, and output contract.
 - [ ] Add observer-relative neural future quotients with finite action alphabets and declared horizon.
@@ -199,7 +202,7 @@ Use VL-I as the model-domain research source and VL-64/E-CPU/The Virtual Layer a
 
 **M6-D implementation:** `model_state.py`, typed methods in `memory.py`, `tests/test_model_state.py`, `docs/model-state.md`, and `examples/model_state_roundtrip.py`. Snapshot v2 binds an immutable runtime cursor in addition to typed tensor pages, receipt, and causal parent lineage.
 
-**M6-E implementation:** `integrations/vli_qwen.py`, `tests/test_vli_qwen_state_adapter.py`, and `docs/integrations/vli-qwen-state.md`. The deterministic protocol fixture verifies storage restart and next-step parity; actual pretrained-weight Qwen adapter parity remains a separate integration gate.
+**M6-E implementation:** `integrations/vli_qwen.py`, `tests/test_vli_qwen_state_adapter.py`, and `docs/integrations/vli-qwen-state.md`. The deterministic protocol fixture verifies single-head and grouped-head storage restart, staged all-or-nothing advancement, and next-step parity; actual all-48-head pretrained-weight Qwen parity remains a separate integration gate.
 ## M7 — Unified workbench and release discipline
 
 **Goal:** provide one Structural Vision interface for observing, interpreting, predicting, navigating, remembering, verifying, and realizing.

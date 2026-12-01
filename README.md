@@ -202,9 +202,9 @@ python examples/model_state_roundtrip.py
 
 ## Native causal-runtime integration
 
-An optional VL-I Qwen selected-head adapter now maps the native convolution-history and 128×128 gated-delta recurrent state into F64 CAS tensors. Its runtime cursor preserves the native checkpoint digest, head ID, model/index identity, position, genesis, and causal chain. After a Structural Memory restart, the adapter reconstructs the native checkpoint and delegates final validation to the upstream restore method.
+An optional VL-I Qwen adapter maps native convolution-history and 128×128 gated-delta recurrent state into F64 CAS tensors. Its head-set path groups a configured set (up to all 48 value heads) into one position-bound snapshot and stages token advancement on clones; the live set is replaced only after all heads succeed and the group snapshot is committed. After a Structural Memory restart, the adapter reconstructs each native checkpoint and delegates final validation to the upstream restore method.
 
-The integration includes a protocol-level test that compares the next output and complete next-state checkpoint against an uninterrupted head. The CI fixture is deliberately synthetic; certification against the actual pinned VL-I/VL-64 trained-weight path remains a separate integration run.
+The integration includes protocol-level tests for single-head and grouped-head restart parity, plus rollback when one staged head fails. The CI fixture is deliberately synthetic; certification against the actual pinned VL-I/VL-64 trained-weight path remains a separate integration run.
 
 See [VL-I Qwen state integration](docs/integrations/vli-qwen-state.md).
 
@@ -361,6 +361,6 @@ The implementation should evolve through small, reviewable steps:
 
 
 
-**Version:** 0.0.12 · **Research program:** structural perception through predictive observation
+**Version:** 0.0.13 · **Research program:** structural perception through predictive observation
 
 This project investigates perception as an internal observer that continuously builds, predicts, and refines structure from information.

@@ -117,6 +117,23 @@ It does **not** mean:
 
 The VL-I native operator path and its own recurrence reference remain the authorities for the selected head. Structural Vision adds durable, content-addressed state identity and a process-reopen boundary.
 
+## Coordinated head-set snapshots
+
+`QwenCausalHeadSetAdapter` groups a declared set of native head IDs into one ModelStateSnapshot, one receipt, one journal revision, and one causal position. Its default configuration is all 48 Gated DeltaNet value heads. A deliberately smaller `head_ids` tuple is allowed for partial research, and the cursor labels that result `declared_head_subset`; only the exact IDs 0 through 47 receive `complete_48_value_heads` coverage.
+
+Each head contributes its native convolution-history and recurrent-state tensors plus its own upstream checkpoint digest, genesis, chain, and state digests. The group cursor binds the common native Ground, weight index, source revision, and position.
+
+`advance_transactionally()` clones every configured native head using its upstream `restore()` method, then runs the next token across the clones. The caller's original head mapping is never mutated. If any head refuses or raises, all staged clones are discarded. On success, the caller should:
+1. capture the returned staged mapping as one head-set snapshot;
+2. append it to Structural Memory using the current expected revision;
+3. replace the live mapping with the staged mapping only after the memory append succeeds.
+
+Thus neither a failed head transition nor a failed memory append publishes a partial live-head update. The read-only weight navigator may still have acquired/cache-populated source ranges before a failure; that is evidence acquisition, not model-state publication.
+
+`compare_next_step()` first requires identical initial native checkpoints for every configured head. It then advances independent clones through separate navigators and compares every per-head observation plus every full next native checkpoint.
+
+This is a coordinated **Gated DeltaNet value-head state** path. It does not yet execute the rest of Qwen's layer, the FFN, full attention, the 64-layer stack, final logits, or token generation. Even a complete 48-head set is not a complete Transformer layer.
+ 
 ## Tests
 
 `tests/test_vli_qwen_state_adapter.py` uses a protocol-compatible deterministic head so the core CI can test the bridge without vendoring or silently installing external model repositories. It verifies:

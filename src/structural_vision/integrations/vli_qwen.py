@@ -572,11 +572,507 @@ class QwenCausalStateAdapter:
         }
 
 
+
+QWEN_HEAD_SET_CURSOR_FAMILY = "vl-i.qwen-causal-head-set.runtime-cursor.v1"
+QWEN_HEAD_SET_ADAPTER_ID = "structural-vision.integration.vli-qwen-causal-head-set"
+
+
+class QwenCausalHeadSetAdapter:
+    """Atomic snapshot/restore and staged advancement for a set of native Qwen heads.
+
+    The default set contains all 48 Gated DeltaNet value heads. Tests and
+    partial experiments may provide a smaller explicit head_ids tuple; the
+    cursor records that exact coverage and never implies a complete layer
+    unless all 48 IDs are present.
+    """
+
+    def __init__(self, *, head_ids: tuple[int, ...] = tuple(range(48)), revision: str = "1") -> None:
+        if isinstance(head_ids, (str, bytes)):
+            raise ContractError("head_ids must be a sequence of integer IDs")
+        ids = tuple(head_ids)
+        if (
+            not ids
+            or any(type(head_id) is not int or not 0 <= head_id < 48 for head_id in ids)
+            or len(ids) != len(set(ids))
+        ):
+            raise ContractError("head_ids must be a non-empty set of unique IDs in [0,48)")
+        self.head_ids = tuple(sorted(ids))
+        self.revision = revision
+        self.realizer = RealizerSpec(
+            QWEN_HEAD_SET_ADAPTER_ID,
+            revision,
+            ("model-state.capture.v1", "model-state.restore.v1", "model-state.advance.transactional.v1"),
+            numerical_semantics="native-vli-qwen-causal-head-set-checkpoints",
+            evidence_tier="local",
+        )
+        self._single = QwenCausalStateAdapter(revision=revision)
+
+    @property
+    def is_complete_48_head_set(self) -> bool:
+        return self.head_ids == tuple(range(48))
+
+    def _validate_heads(self, heads: Mapping[int, Any], trained_ground: Mapping[str, Any]) -> tuple[dict[int, Any], dict[str, Any], int]:
+        if not isinstance(heads, Mapping) or set(heads) != set(self.head_ids):
+            raise QwenStateAdapterRefused("native head mapping does not match the adapter's declared head IDs")
+        if not isinstance(trained_ground, Mapping):
+            raise ContractError("trained_ground must be the native VL-I Ground mapping")
+        ground = _validate_trained_ground(
+            trained_ground,
+            model_id=str(trained_ground.get("model", "")),
+            revision=str(trained_ground.get("revision", "")),
+        )
+        normalized: dict[int, Any] = {}
+        positions: set[int] = set()
+        for head_id in self.head_ids:
+            head = heads[head_id]
+            if (
+                getattr(head, "head_id", None) != head_id
+                or not callable(getattr(head, "checkpoint", None))
+            ):
+                raise QwenStateAdapterRefused(f"native head {head_id} does not match its mapping key")
+            native_ground = getattr(head, "g", None)
+            if not isinstance(native_ground, Mapping) or any(
+                native_ground.get(key) != ground[key]
+                for key in ("model", "revision", "ground_digest", "index_sha256", "index_ground_digest")
+            ):
+                raise QwenStateAdapterRefused("head set contains mixed native Ground or index identities")
+            checkpoint = _checkpoint_payload(head.checkpoint())
+            if (
+                checkpoint["head_id"] != head_id
+                or checkpoint["ground_digest"] != ground["ground_digest"]
+                or checkpoint["position"] != getattr(head, "position", None)
+            ):
+                raise QwenStateAdapterRefused(f"native head {head_id} checkpoint identity differs")
+            positions.add(checkpoint["position"])
+            normalized[head_id] = head
+        if len(positions) != 1:
+            raise QwenStateAdapterRefused("all heads in one causal layer set must share the same native position")
+        return normalized, ground, positions.pop()
+
+    def capture(
+        self,
+        heads: Mapping[int, Any],
+        *,
+        trained_ground: Mapping[str, Any],
+        model_ground: ModelGroundSpec,
+        graph: NeuralGraphSpec,
+        input_prefix: SourceRef,
+        sequence_id: str,
+        page_store: ContentAddressedPageStore,
+        parent: ModelStateSnapshot | None = None,
+    ) -> tuple[ModelStateSnapshot, ObservationReceipt]:
+        """Capture every configured head in one ModelStateSnapshot and one receipt."""
+        if not isinstance(model_ground, ModelGroundSpec) or not isinstance(graph, NeuralGraphSpec):
+            raise ContractError("capture requires ModelGroundSpec and NeuralGraphSpec")
+        if graph.model_ground.digest != model_ground.digest:
+            raise QwenStateAdapterRefused("neural graph is not bound to the supplied ModelGround")
+        if not isinstance(input_prefix, SourceRef):
+            raise ContractError("input_prefix must identify the exact consumed token prefix")
+        if not isinstance(page_store, ContentAddressedPageStore):
+            raise ContractError("page_store must be a ContentAddressedPageStore")
+        if not isinstance(trained_ground, Mapping):
+            raise ContractError("trained_ground must be the native VL-I Ground mapping")
+        if (
+            model_ground.model_id != trained_ground.get("model")
+            or model_ground.revision != trained_ground.get("revision")
+        ):
+            raise QwenStateAdapterRefused("Structural Vision ModelGround differs from native Qwen source")
+        normalized, ground, position = self._validate_heads(heads, trained_ground)
+
+        tensors: list[ModelStateTensor] = []
+        head_cursors: list[dict[str, Any]] = []
+        for head_id in self.head_ids:
+            native_head = normalized[head_id]
+            native_checkpoint = native_head.checkpoint()
+            checkpoint = _checkpoint_payload(native_checkpoint)
+            history = _finite_rows(
+                checkpoint["history"], width=QWEN_HISTORY_WIDTH,
+                maximum_rows=QWEN_MAX_HISTORY, label=f"head {head_id} convolution history",
+            )
+            recurrent = _finite_rows(
+                checkpoint["state"], width=QWEN_HEAD_WIDTH,
+                maximum_rows=QWEN_HEAD_WIDTH, label=f"head {head_id} recurrent state",
+            )
+            if recurrent is not None and len(recurrent) != QWEN_HEAD_WIDTH:
+                raise QwenStateAdapterRefused(f"head {head_id} recurrent state is not 128x128")
+            if (
+                _native_state_digest(history) != checkpoint["history_state_digest"]
+                or _native_state_digest(recurrent) != checkpoint["recurrent_state_digest"]
+            ):
+                raise QwenStateAdapterRefused(f"head {head_id} native state digest mismatch")
+
+            history_name, recurrent_name = self._single._head_tensor_names(head_id)
+            history_shape, history_bytes = (
+                ((0, QWEN_HISTORY_WIDTH), b"") if history is None else _pack_f64(history)
+            )
+            recurrent_shape, recurrent_bytes = (
+                ((0, QWEN_HEAD_WIDTH), b"") if recurrent is None else _pack_f64(recurrent)
+            )
+            tensors.extend((
+                ModelStateTensor.from_bytes(
+                    history_name, "F64", history_shape, history_bytes, page_store
+                ),
+                ModelStateTensor.from_bytes(
+                    recurrent_name, "F64", recurrent_shape, recurrent_bytes, page_store
+                ),
+            ))
+            head_cursors.append({
+                "head_id": head_id,
+                "native_checkpoint_digest": native_checkpoint["checkpoint_digest"],
+                "genesis": checkpoint["genesis"],
+                "chain": checkpoint["chain"],
+                "history_present": history is not None,
+                "recurrent_state_present": recurrent is not None,
+                "history_state_digest": checkpoint["history_state_digest"],
+                "recurrent_state_digest": checkpoint["recurrent_state_digest"],
+            })
+
+        cursor = {
+            "runtime_family": QWEN_HEAD_SET_CURSOR_FAMILY,
+            "native_checkpoint_schema": QWEN_CAUSAL_CHECKPOINT_SCHEMA,
+            "native_model": ground["model"],
+            "native_revision": ground["revision"],
+            "native_ground_digest": ground["ground_digest"],
+            "index_sha256": ground["index_sha256"],
+            "index_ground_digest": ground["index_ground_digest"],
+            "head_ids": list(self.head_ids),
+            "native_position": position,
+            "heads": head_cursors,
+            "coverage": "complete_48_value_heads" if self.is_complete_48_head_set else "declared_head_subset",
+        }
+        tensor_tuple = tuple(tensors)
+        ordered_tensors = tuple(sorted(tensor_tuple, key=lambda item: item.name))
+        state_payload_digest = canonical_digest(
+            "structural-vision.model-state-payload.v1",
+            {"tensors": [tensor.to_dict() for tensor in ordered_tensors]},
+        )
+        observation = {
+            "kind": "model-state-snapshot",
+            "sequence_id": sequence_id,
+            "state_kind": "recurrent",
+            "position": position,
+            "input_prefix_digest": input_prefix.content_digest,
+            "model_ground_digest": model_ground.digest,
+            "neural_graph_digest": graph.digest,
+            "state_payload_digest": state_payload_digest,
+            "tensors": [tensor.name for tensor in ordered_tensors],
+            "runtime_cursor": cursor,
+        }
+        intention = ObserverIntention(
+            ground=model_ground.ref,
+            subject=input_prefix,
+            task="model-state.capture.v1",
+            observation=observation,
+            coordinate_domain="vl-i.qwen-causal-head-set.state.v1",
+            projection=tuple(tensor.name for tensor in ordered_tensors),
+            budget=ResourceVector(
+                latency_ns=10_000_000_000,
+                compute_ops=10_000_000,
+                memory_bytes=sum(tensor.byte_length for tensor in ordered_tensors),
+                bytes_read=sum(tensor.byte_length for tensor in ordered_tensors),
+                verification_ops=10_000_000,
+                recovery_ops=10_000_000,
+            ),
+            authority_requirements=("read-pinned-qwen-source", "capture-all-configured-native-head-states"),
+        )
+        receipt = ObservationReceipt(
+            source=input_prefix,
+            representation=RepresentationRef.from_payload(
+                "structural-vision.vli-qwen-causal-head-set-state",
+                self.revision,
+                {
+                    "native_ground_digest": ground["ground_digest"],
+                    "index_sha256": ground["index_sha256"],
+                    "head_cursors": head_cursors,
+                    "tensor_descriptors": [tensor.to_dict() for tensor in ordered_tensors],
+                },
+            ),
+            ground=model_ground.ref,
+            intention=intention,
+            realizer=self.realizer,
+            status=EpistemicStatus.BOUNDED,
+            output_digest=state_payload_digest,
+            evidence_scope="native-vli-qwen-selected-head-set-state-and-upstream-checkpoint-digests",
+            resources=ResourceVector(
+                latency_ns=1,
+                compute_ops=0,
+                memory_bytes=sum(tensor.byte_length for tensor in ordered_tensors),
+                bytes_read=sum(tensor.byte_length for tensor in ordered_tensors),
+                verification_ops=len(ordered_tensors),
+            ),
+            metadata={
+                "native_runtime_schema": QWEN_CAUSAL_HEAD_SCHEMA,
+                "head_ids": list(self.head_ids),
+                "head_coverage": cursor["coverage"],
+                "native_position": position,
+                "full_model_inference": False,
+                "full_transformer_layer": False,
+                "transition_replay_verified": False,
+            },
+        )
+        snapshot = ModelStateSnapshot.create(
+            model_ground=model_ground,
+            graph=graph,
+            sequence_id=sequence_id,
+            state_kind="recurrent",
+            position=position,
+            input_prefix_digest=input_prefix.content_digest,
+            receipt=receipt,
+            tensors=ordered_tensors,
+            parent=parent,
+            cursor=cursor,
+        )
+        return snapshot, receipt
+
+    def restore(
+        self,
+        restored: RestoredModelState,
+        *,
+        native_head_type: Any,
+        trained_ground: Mapping[str, Any],
+        max_state_bytes: int = 2 * 1024 * 1024,
+    ) -> dict[int, Any]:
+        """Restore the declared head set only after every page and native checkpoint verifies."""
+        if not isinstance(restored, RestoredModelState):
+            raise ContractError("restored must be a RestoredModelState")
+        if type(max_state_bytes) is not int or max_state_bytes < 0:
+            raise ContractError("max_state_bytes must be a non-negative integer")
+        if not callable(getattr(native_head_type, "restore", None)):
+            raise ContractError("native_head_type must expose classmethod restore()")
+        snapshot = restored.snapshot
+        if snapshot.state_kind != "recurrent":
+            raise QwenStateAdapterRefused("Qwen head-set snapshot must use recurrent state kind")
+        if restored.receipt.get("realizer", {}).get("realizer_id") != QWEN_HEAD_SET_ADAPTER_ID:
+            raise QwenStateAdapterRefused("snapshot was not captured by the Qwen head-set adapter")
+        try:
+            restored.verify_all()
+        except Exception as exc:
+            raise QwenStateAdapterRefused("Qwen head-set tensor pages failed verification") from exc
+
+        cursor = thaw_json(snapshot.cursor)
+        receipt = thaw_json(restored.receipt)
+        intention = receipt.get("intention", {})
+        if (
+            receipt.get("output_digest") != snapshot.state_payload_digest
+            or receipt.get("receipt_digest") != snapshot.observation_receipt_digest
+            or intention.get("task") != "model-state.capture.v1"
+            or intention.get("subject", {}).get("content_digest") != snapshot.input_prefix_digest
+            or intention.get("observation", {}).get("runtime_cursor") != cursor
+            or intention.get("ground", {}).get("spec_digest") != snapshot.model_ground_digest
+        ):
+            raise QwenStateAdapterRefused("restored head-set receipt does not bind the exact cursor and tensor payload")
+        required = {
+            "runtime_family", "native_checkpoint_schema", "native_model", "native_revision",
+            "native_ground_digest", "index_sha256", "index_ground_digest",
+            "head_ids", "native_position", "heads", "coverage",
+        }
+        if set(cursor) != required or cursor["runtime_family"] != QWEN_HEAD_SET_CURSOR_FAMILY:
+            raise QwenStateAdapterRefused("snapshot cursor is not a native Qwen head-set cursor")
+        if cursor["head_ids"] != list(self.head_ids) or not isinstance(cursor["heads"], list) or len(cursor["heads"]) != len(self.head_ids):
+            raise QwenStateAdapterRefused("persisted head coverage differs from the adapter configuration")
+        expected_tensor_names = {
+            name
+            for head_id in self.head_ids
+            for name in self._single._head_tensor_names(head_id)
+        }
+        if set(restored.tensors) != expected_tensor_names:
+            raise QwenStateAdapterRefused("persisted tensor directory differs from the exact declared head set")
+        ground = _validate_trained_ground(
+            trained_ground, model_id=snapshot.model_id, revision=snapshot.model_revision
+        )
+        for key in (
+            "native_ground_digest", "index_sha256", "index_ground_digest",
+        ):
+            value = cursor[key]
+            if (
+                type(value) is not str or len(value) != 64
+                or any(character not in "0123456789abcdef" for character in value)
+                or value != ground[{"native_ground_digest": "ground_digest"}.get(key, key)]
+            ):
+                raise QwenStateAdapterRefused(f"native head-set cursor {key} differs from trained Ground")
+        if (
+            cursor["native_model"] != ground["model"]
+            or cursor["native_revision"] != ground["revision"]
+            or cursor["native_checkpoint_schema"] != QWEN_CAUSAL_CHECKPOINT_SCHEMA
+            or cursor["native_position"] != snapshot.position
+        ):
+            raise QwenStateAdapterRefused("native head-set source or position identity differs")
+        if cursor["coverage"] != (
+            "complete_48_value_heads" if self.is_complete_48_head_set else "declared_head_subset"
+        ):
+            raise QwenStateAdapterRefused("native head-set coverage label differs from declared head IDs")
+
+        output: dict[int, Any] = {}
+        common_position = cursor["native_position"]
+        for meta in cursor["heads"]:
+            expected_meta = {
+                "head_id", "native_checkpoint_digest", "genesis", "chain",
+                "history_present", "recurrent_state_present",
+                "history_state_digest", "recurrent_state_digest",
+            }
+            if not isinstance(meta, dict) or set(meta) != expected_meta:
+                raise QwenStateAdapterRefused("native per-head cursor fields are malformed")
+            head_id = meta["head_id"]
+            if type(head_id) is not int or head_id not in self.head_ids or head_id in output:
+                raise QwenStateAdapterRefused("native per-head cursor ID is duplicated or unexpected")
+            for field in ("native_checkpoint_digest", "genesis", "chain"):
+                value = meta[field]
+                if (
+                    type(value) is not str or len(value) != 64
+                    or any(character not in "0123456789abcdef" for character in value)
+                ):
+                    raise QwenStateAdapterRefused(f"native head {head_id} {field} is not a SHA-256 digest")
+            for field in ("history_present", "recurrent_state_present"):
+                if type(meta[field]) is not bool:
+                    raise QwenStateAdapterRefused(f"native head {head_id} {field} must be boolean")
+
+            history_name, recurrent_name = self._single._head_tensor_names(head_id)
+            history = _unpack_f64(
+                restored, history_name, expected_width=QWEN_HISTORY_WIDTH,
+                present=meta["history_present"], max_bytes=max_state_bytes,
+            )
+            recurrent = _unpack_f64(
+                restored, recurrent_name, expected_width=QWEN_HEAD_WIDTH,
+                present=meta["recurrent_state_present"], max_bytes=max_state_bytes,
+            )
+            if (
+                _native_state_digest(history) != meta["history_state_digest"]
+                or _native_state_digest(recurrent) != meta["recurrent_state_digest"]
+            ):
+                raise QwenStateAdapterRefused(f"native head {head_id} state digest mismatch")
+            payload = {
+                "schema": QWEN_CAUSAL_CHECKPOINT_SCHEMA,
+                "ground_digest": ground["ground_digest"],
+                "head_id": head_id,
+                "position": common_position,
+                "genesis": meta["genesis"],
+                "chain": meta["chain"],
+                "history": history,
+                "state": recurrent,
+                "history_state_digest": meta["history_state_digest"],
+                "recurrent_state_digest": meta["recurrent_state_digest"],
+            }
+            expected_digest = meta["native_checkpoint_digest"]
+            if _native_digest(QWEN_CAUSAL_CHECKPOINT_SCHEMA, payload) != expected_digest:
+                raise QwenStateAdapterRefused(f"native head {head_id} checkpoint digest mismatch")
+            native_head = native_head_type.restore(
+                dict(ground),
+                {**payload, "checkpoint_digest": expected_digest},
+                expected_checkpoint_digest=expected_digest,
+            )
+            if (
+                getattr(native_head, "head_id", None) != head_id
+                or getattr(native_head, "position", None) != common_position
+                or getattr(native_head, "genesis", None) != meta["genesis"]
+                or getattr(native_head, "chain", None) != meta["chain"]
+                or _checkpoint_payload(native_head.checkpoint()) != payload
+            ):
+                raise QwenStateAdapterRefused(f"native head {head_id} did not restore its exact checkpoint")
+            output[head_id] = native_head
+        if set(output) != set(self.head_ids):
+            raise QwenStateAdapterRefused("native restored head set is incomplete")
+        return output
+
+    def advance_transactionally(
+        self,
+        heads: Mapping[int, Any],
+        *,
+        native_head_type: Any,
+        trained_ground: Mapping[str, Any],
+        nav: Any,
+        hidden: list[float],
+        row_witness: Mapping[str, Any],
+    ) -> tuple[dict[int, Any], dict[int, dict[str, Any]]]:
+        """Execute on restored clones; live input heads are never mutated by a partial failure."""
+        normalized, ground, _position = self._validate_heads(heads, trained_ground)
+        if not callable(getattr(native_head_type, "restore", None)):
+            raise ContractError("native_head_type must expose classmethod restore()")
+        staged: dict[int, Any] = {}
+        for head_id in self.head_ids:
+            checkpoint = normalized[head_id].checkpoint()
+            _checkpoint_payload(checkpoint)
+            clone = native_head_type.restore(
+                dict(ground),
+                checkpoint,
+                expected_checkpoint_digest=checkpoint["checkpoint_digest"],
+            )
+            if _checkpoint_payload(clone.checkpoint()) != _checkpoint_payload(checkpoint):
+                raise QwenStateAdapterRefused(f"failed to stage exact checkpoint for head {head_id}")
+            staged[head_id] = clone
+
+        results: dict[int, dict[str, Any]] = {}
+        for head_id in self.head_ids:
+            clone = staged[head_id]
+            results[head_id] = clone.next(
+                nav, hidden, dict(row_witness), expected_head=clone.chain
+            )
+        return staged, results
+
+    def compare_next_step(
+        self,
+        uninterrupted_heads: Mapping[int, Any],
+        resumed_heads: Mapping[int, Any],
+        *,
+        native_head_type: Any,
+        trained_ground: Mapping[str, Any],
+        uninterrupted_nav: Any,
+        resumed_nav: Any,
+        hidden: list[float],
+        row_witness: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """Require exact next observation and all-head next checkpoints after restoration."""
+        left_input, _ground, _position = self._validate_heads(uninterrupted_heads, trained_ground)
+        right_input, _right_ground, _right_position = self._validate_heads(resumed_heads, trained_ground)
+        for head_id in self.head_ids:
+            if _checkpoint_payload(left_input[head_id].checkpoint()) != _checkpoint_payload(
+                right_input[head_id].checkpoint()
+            ):
+                raise QwenStateAdapterRefused(f"uninterrupted and resumed head {head_id} do not share an exact initial checkpoint")
+        left_heads, left_results = self.advance_transactionally(
+            uninterrupted_heads, native_head_type=native_head_type,
+            trained_ground=trained_ground, nav=uninterrupted_nav,
+            hidden=hidden, row_witness=row_witness,
+        )
+        right_heads, right_results = self.advance_transactionally(
+            resumed_heads, native_head_type=native_head_type,
+            trained_ground=trained_ground, nav=resumed_nav,
+            hidden=hidden, row_witness=row_witness,
+        )
+        if left_results != right_results:
+            raise QwenStateAdapterRefused("resumed Qwen head-set observations differ")
+        for head_id in self.head_ids:
+            if _checkpoint_payload(left_heads[head_id].checkpoint()) != _checkpoint_payload(
+                right_heads[head_id].checkpoint()
+            ):
+                raise QwenStateAdapterRefused(f"resumed Qwen head {head_id} next-state differs")
+        return {
+            "status": "PASS",
+            "head_ids": list(self.head_ids),
+            "coverage": "complete_48_value_heads" if self.is_complete_48_head_set else "declared_head_subset",
+            "position": next(iter(left_heads.values())).position,
+            "per_head_observation_digests": {
+                head_id: left_results[head_id].get("observation_digest")
+                for head_id in self.head_ids
+            },
+            "per_head_checkpoint_digests": {
+                head_id: left_heads[head_id].checkpoint()["checkpoint_digest"]
+                for head_id in self.head_ids
+            },
+            "all_outputs_and_next_states_equal": True,
+            "scope": "native Qwen Gated DeltaNet value-head set; not complete Transformer layer or model",
+        }
+
+
+
+
 __all__ = [
     "QWEN_ADAPTER_ID",
     "QWEN_CAUSAL_CHECKPOINT_SCHEMA",
     "QWEN_CAUSAL_HEAD_SCHEMA",
     "QWEN_CURSOR_FAMILY",
+    "QWEN_HEAD_SET_ADAPTER_ID",
+    "QWEN_HEAD_SET_CURSOR_FAMILY",
+    "QwenCausalHeadSetAdapter",
     "QwenCausalStateAdapter",
     "QwenStateAdapterRefused",
 ]
