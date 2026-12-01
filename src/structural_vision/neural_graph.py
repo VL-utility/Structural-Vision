@@ -170,16 +170,25 @@ class NeuralGraphSpec:
             raise NeuralGraphRefused("neural node IDs must be unique")
 
         file_digests = {item.digest for item in self.model_ground.files}
-        tensor_digests: set[str] = set()
+        tensor_by_digest = {
+            descriptor.digest: descriptor
+            for descriptor in self.model_ground.tensors
+        }
         for value in values.values():
             if value.role == "parameter":
-                descriptor_digest = value.tensor_descriptor_digest
-                if descriptor_digest not in tensor_digests:
-                    tensor_digests.add(descriptor_digest)
-        # Parameter descriptors are bound in the graph's explicit tensor directory.
-        descriptors = getattr(self, "tensor_descriptors", None)
-        if descriptors is not None:
-            raise NeuralGraphRefused("tensor descriptors are derived from parameter bindings, not a side channel")
+                descriptor = tensor_by_digest.get(value.tensor_descriptor_digest)
+                if descriptor is None:
+                    raise NeuralGraphRefused(
+                        f"parameter value {value.value_id!r} references a tensor outside this ModelGround"
+                    )
+                if value.dtype != descriptor.dtype or value.shape != descriptor.shape:
+                    raise NeuralGraphRefused(
+                        f"parameter value {value.value_id!r} dtype/shape differs from its tensor descriptor"
+                    )
+                if descriptor.model_file_digest not in file_digests:
+                    raise NeuralGraphRefused(
+                        f"parameter value {value.value_id!r} belongs to an unbound model file"
+                    )
 
         graph_inputs = tuple(self.graph_inputs)
         graph_outputs = tuple(self.graph_outputs)
@@ -191,20 +200,6 @@ class NeuralGraphSpec:
             raise NeuralGraphRefused("graph input or output references an unknown value")
         if any(values[value_id].role != "input" for value_id in graph_inputs):
             raise NeuralGraphRefused("graph_inputs must reference input-role values")
-
-        model_files = {item.digest for item in self.model_ground.files}
-        # The graph records the descriptor digests and file bindings directly.
-        parameter_descriptor_digests = {
-            value.tensor_descriptor_digest
-            for value in values.values()
-            if value.role == "parameter"
-        }
-        if len(parameter_descriptor_digests) != sum(
-            1 for value in values.values() if value.role == "parameter"
-        ):
-            raise NeuralGraphRefused("parameter descriptor identities must be unique per graph value")
-        if any(not digest for digest in parameter_descriptor_digests):
-            raise NeuralGraphRefused("parameter descriptor identity is empty")
 
         produced: dict[str, str] = {}
         earlier_nodes: set[str] = set()
