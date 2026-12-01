@@ -173,7 +173,7 @@ class TensorDescriptor:
     absolute_start: int
     absolute_end: int
     data_start: int
-    model_file_digest: str
+    model_file_ref_digest: str
     element_bits: int | None
 
     SCHEMA = TENSOR_SCHEMA
@@ -206,9 +206,9 @@ class TensorDescriptor:
             type(self.element_bits) is not int or not 1 <= self.element_bits <= 64
         ):
             raise ContractError("element_bits must be between 1 and 64 or None")
-        digest = self.model_file_digest
+        digest = self.model_file_ref_digest
         if type(digest) is not str or len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
-            raise ContractError("model_file_digest must be a lowercase SHA-256 digest")
+            raise ContractError("model_file_ref_digest must be a lowercase SHA-256 digest")
 
     @property
     def byte_length(self) -> int:
@@ -247,7 +247,7 @@ class TensorDescriptor:
             "absolute_start": self.absolute_start,
             "absolute_end": self.absolute_end,
             "data_start": self.data_start,
-            "model_file_digest": self.model_file_digest,
+            "model_file_ref_digest": self.model_file_ref_digest,
             "element_bits": self.element_bits,
             "element_width": self.element_width,
             "byte_length": self.byte_length,
@@ -278,7 +278,7 @@ class SafetensorsHeader:
         tensors = dict(self.tensors)
         if any(name != descriptor.name for name, descriptor in tensors.items()):
             raise ModelGroundRefused("tensor directory keys must match descriptor names")
-        if any(descriptor.model_file_digest != self.model_file.digest for descriptor in tensors.values()):
+        if any(descriptor.model_file_ref_digest != self.model_file.digest for descriptor in tensors.values()):
             raise ModelGroundRefused("tensor descriptor belongs to a different model file")
         expected = canonical_digest(
             self.SCHEMA,
@@ -388,7 +388,7 @@ class SafetensorsHeader:
                 absolute_start=data_start + start,
                 absolute_end=data_start + end,
                 data_start=data_start,
-                model_file_digest=model_file.digest,
+                model_file_ref_digest=model_file.digest,
                 element_bits=element_bits,
             )
             if element_bits is not None and not descriptor.byte_size_verified_from_shape:
@@ -466,11 +466,11 @@ class SafetensorsHeader:
                     "tensor_start": descriptor.absolute_start,
                     "tensor_end": descriptor.absolute_end,
                     "tensor_range_offset": range_offset,
-                    "model_file_digest": self.model_file.digest,
+                    "model_file_ref_digest": self.model_file.digest,
                 },
                 provenance={
                     "adapter": "safetensors-tensor-range.v1",
-                    "model_file_digest": self.model_file.digest,
+                    "model_file_ref_digest": self.model_file.digest,
                     "header_digest": self.header_digest,
                     "tensor_descriptor_digest": descriptor.digest,
                 },
@@ -529,12 +529,12 @@ class ModelGroundSpec:
         if any(not isinstance(item, TensorDescriptor) for item in tensors):
             raise ContractError("ModelGroundSpec tensors must be TensorDescriptor objects")
         file_digests = {item.digest for item in files}
-        if any(item.model_file_digest not in file_digests for item in tensors):
+        if any(item.model_file_ref_digest not in file_digests for item in tensors):
             raise ContractError("ModelGroundSpec tensor belongs to an unbound model file")
-        if len({(item.model_file_digest, item.name) for item in tensors}) != len(tensors):
+        if len({(item.model_file_ref_digest, item.name) for item in tensors}) != len(tensors):
             raise ContractError("ModelGroundSpec tensor names must be unique within each model file")
         ordered_files = tuple(sorted(files, key=lambda item: item.file_path))
-        ordered_tensors = tuple(sorted(tensors, key=lambda item: (item.model_file_digest, item.name)))
+        ordered_tensors = tuple(sorted(tensors, key=lambda item: (item.model_file_ref_digest, item.name)))
         expected_directory_digest = canonical_digest(
             "structural-vision.model-tensor-directory.v2",
             {
@@ -570,7 +570,7 @@ class ModelGroundSpec:
             for descriptor in header.tensors.values()
         )
         ordered_tensors = tuple(
-            sorted(ordered_tensors, key=lambda item: (item.model_file_digest, item.name))
+            sorted(ordered_tensors, key=lambda item: (item.model_file_ref_digest, item.name))
         )
         tensor_directory_digest = canonical_digest(
             "structural-vision.model-tensor-directory.v2",
