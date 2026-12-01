@@ -156,6 +156,18 @@ Ground specifications, observation receipts, and deterministic results can be st
 
 See [Durable structural memory](docs/memory.md).
 
+## Pluggable realizers
+
+The realizer protocol separates a requested observation from the backend that performs it. The registry checks declared capability and cost feasibility, selects from a componentwise Pareto frontier, executes, verifies source/Ground/intention/realizer identity, enforces measured budgets, and independently replays the result.
+
+The Python finite-observer backend is the reference realizer. The protocol includes backend checkpoint validation and recovery for stateful implementations.
+
+See [Realizers and execution verification](docs/realization.md) and run:
+
+```bash
+python examples/realization.py
+```
+
 ## First observation
 
 Inspect a local file from the command line:
@@ -266,7 +278,7 @@ The repository is organized around open questions:
 src/structural_vision/
   adapters/       Modality-specific observation adapters
   models.py       Observation, unit, relationship, and result contracts
-  contracts/      Source, representation, Ground, intention, and receipt contracts\n  data_ground.py  Finite byte Grounds and declared structural lenses\n  finite_observer.py  Source-bound finite Ground and exact observer workflow\n  storage.py      Content-addressed pages and range reads\n  memory.py       Immutable revisions, journal, checkpoints, and recovery\n  cache.py        Pure deterministic observer-result cache
+  contracts/      Source, representation, Ground, intention, and receipt contracts\n  data_ground.py  Finite byte Grounds and declared structural lenses\n  finite_observer.py  Source-bound finite Ground and exact observer workflow\n  storage.py      Content-addressed pages and range reads\n  memory.py       Immutable revisions, journal, checkpoints, and recovery\n  cache.py        Pure deterministic observer-result cache\n  realization.py Backend-neutral realizer protocol, Pareto routing, and verification
   latent.py       Deterministic latent-field baseline
   prediction.py  Contextual prediction and residuals
   streaming.py   Incremental predict-before-update observer
@@ -277,7 +289,7 @@ src/structural_vision/
 tests/            Contract, adapter, and engine tests
 examples/         Small reproducible examples
 benchmarks/       Informational batch-versus-stream benchmark
-docs/             Architecture, DataGround, durable memory, contracts, ecosystem roadmap, and SVG
+docs/             Architecture, DataGround, realization, durable memory, contracts, roadmap, and SVG
 .github/workflows/ Continuous integration
 ```
 
@@ -309,6 +321,6 @@ The implementation should evolve through small, reviewable steps:
 
 
 
-**Version:** 0.0.4 · **Research program:** structural perception through predictive observation
+**Version:** 0.0.5 · **Research program:** structural perception through predictive observation
 
 This project investigates perception as an internal observer that continuously builds, predicts, and refines structure from information.
