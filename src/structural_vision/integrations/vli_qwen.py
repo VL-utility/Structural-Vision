@@ -428,6 +428,17 @@ class QwenCausalStateAdapter:
         if not callable(getattr(native_head_type, "restore", None)):
             raise ContractError("native_head_type must expose classmethod restore()")
         snapshot = restored.snapshot
+        if snapshot.state_kind != "recurrent":
+            raise QwenStateAdapterRefused("native Qwen selected-head checkpoint requires recurrent state kind")
+        if (
+            restored.receipt.get("realizer", {}).get("realizer_id") != QWEN_ADAPTER_ID
+            or restored.receipt.get("realizer", {}).get("revision") != self.revision
+        ):
+            raise QwenStateAdapterRefused("state snapshot was not captured by this Qwen adapter revision")
+        try:
+            restored.verify_all()
+        except Exception as exc:
+            raise QwenStateAdapterRefused("restored Qwen state pages failed verification") from exc
         cursor = thaw_json(snapshot.cursor)
         required_cursor = {
             "runtime_family", "native_checkpoint_schema", "native_checkpoint_digest",
@@ -557,10 +568,6 @@ class QwenCausalStateAdapter:
             "output_and_next_state_equal": True,
             "scope": "one native trained Qwen Gated DeltaNet value head; not full-model inference",
         }
-
-
-class _GroundIdentityShim(ModelGroundSpec):
-    """Not instantiated: provides only the model identity needed by ground validation."""
 
 
 __all__ = [
