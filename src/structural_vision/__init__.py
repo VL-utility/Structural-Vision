@@ -3,6 +3,8 @@
 from .legacy_migration import (
     LegacyMigrationError,
     LegacyMigrationReport,
+    MailCPUCheckpointMigrationReport,
+    migrate_mailcpu_checkpoint_v1,
     migrate_vl_store_v1,
 )
 from .cache import (
@@ -196,6 +198,8 @@ __all__ = [
     "LatencyBreakdown",
     "LegacyMigrationError",
     "LegacyMigrationReport",
+    "MailCPUCheckpointMigrationReport",
+    "migrate_mailcpu_checkpoint_v1",
     "migrate_vl_store_v1",
     "LensSpec",
     "LensView",
