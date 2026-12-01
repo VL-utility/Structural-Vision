@@ -25,7 +25,7 @@ from structural_vision import (
     ResourceVector,
     SafetensorsHeader,
 )
-from structural_vision.contracts import EpistemicStatus, canonical_digest
+from structural_vision.contracts import ContractError, EpistemicStatus, canonical_digest
 
 
 def model_and_graph():
@@ -215,7 +215,7 @@ def test_model_state_tensors_are_content_addressed_and_shape_bound(tmp_path):
     assert tensor.restore(memory.pages, max_bytes=16) == data
     with pytest.raises(ModelStateRefused, match="materialization ceiling"):
         tensor.restore(memory.pages, max_bytes=8)
-    with pytest.raises(Exception, match="dtype and shape"):
+    with pytest.raises(ModelStateRefused, match="dtype and shape"):
         ModelStateTensor.from_bytes(
             "kv.bad", "F32", (3,), data, memory.pages
         )
