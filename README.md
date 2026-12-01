@@ -176,6 +176,18 @@ Tensor windows use the `OBSERVED_RANGE` evidence scope unless a separate acquisi
 
 See [Model Grounds and Safetensors observation](docs/model-grounds.md) and [Neural graph contracts](docs/neural-graphs.md).
 
+## Tensor streams and numerical realization
+
+Complete tensors can be assembled from bounded, source-bound DataGround windows without materializing an unbounded byte string. The first numerical realizer is a narrow F32 linear operator with an independently registered exact-rational verifier. It checks row-major weights, optional bias, little-endian binary32 inputs, and round-to-nearest-even output bytes; a candidate result that differs from the exact rational contract is rejected.
+
+The current F32 backend is intentionally bounded to small tensors (each parameter tensor at most 65,536 bytes). The observed parameter windows are not misrepresented as cryptographically verified against the full model file.
+
+See [Tensor window streams](docs/tensor-streams.md), [F32 linear realization](docs/f32-linear.md), and run:
+
+```bash
+python examples/f32_linear.py
+```
+
 ## First observation
 
 Inspect a local file from the command line:
@@ -329,6 +341,6 @@ The implementation should evolve through small, reviewable steps:
 
 
 
-**Version:** 0.0.7 · **Research program:** structural perception through predictive observation
+**Version:** 0.0.8 · **Research program:** structural perception through predictive observation
 
 This project investigates perception as an internal observer that continuously builds, predicts, and refines structure from information.
