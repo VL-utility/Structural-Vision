@@ -39,6 +39,10 @@ class MemoryConflict(MemoryErrorBase):
     """A compare-and-swap write used a stale expected revision."""
 
 
+class MemoryAdmissionError(MemoryErrorBase):
+    """An artifact is outside the persistent-memory or cache admission contract."""
+
+
 @dataclass(frozen=True, slots=True)
 class MemoryRevision:
     """One immutable key revision in the append-only memory journal."""
