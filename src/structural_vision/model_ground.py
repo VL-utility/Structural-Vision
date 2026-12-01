@@ -24,7 +24,7 @@ from .data_ground import DataGround, DataGroundRefused, MAX_WINDOW
 SAFETENSORS_HEADER_SCHEMA = "structural-vision.safetensors-header.v1"
 MODEL_FILE_SCHEMA = "structural-vision.model-file-ref.v1"
 TENSOR_SCHEMA = "structural-vision.tensor-descriptor.v1"
-MODEL_GROUND_SCHEMA = "structural-vision.model-ground-spec.v1"
+MODEL_GROUND_SCHEMA = "structural-vision.model-ground-spec.v2"
 MAX_HEADER_BYTES = 16 * 1024 * 1024
 
 # Width in bytes for the scalar dtypes admitted by this parser.
@@ -457,6 +457,7 @@ class ModelGroundSpec:
     revision: str
     architecture: Mapping[str, Any]
     files: tuple[ModelFileRef, ...]
+    tensors: tuple[TensorDescriptor, ...]
     tensor_directory_digest: str
 
     SCHEMA = MODEL_GROUND_SCHEMA
@@ -482,7 +483,27 @@ class ModelGroundSpec:
             raise ContractError("ModelGroundSpec file paths must be unique")
         if any(item.model_id != self.model_id or item.revision != self.revision for item in files):
             raise ContractError("ModelGroundSpec files must match model identity and revision")
-        object.__setattr__(self, "files", tuple(sorted(files, key=lambda item: item.file_path)))
+        tensors = tuple(self.tensors)
+        if any(not isinstance(item, TensorDescriptor) for item in tensors):
+            raise ContractError("ModelGroundSpec tensors must be TensorDescriptor objects")
+        file_digests = {item.digest for item in files}
+        if any(item.model_file_digest not in file_digests for item in tensors):
+            raise ContractError("ModelGroundSpec tensor belongs to an unbound model file")
+        if len({(item.model_file_digest, item.name) for item in tensors}) != len(tensors):
+            raise ContractError("ModelGroundSpec tensor names must be unique within each model file")
+        ordered_files = tuple(sorted(files, key=lambda item: item.file_path))
+        ordered_tensors = tuple(sorted(tensors, key=lambda item: (item.model_file_digest, item.name)))
+        expected_directory_digest = canonical_digest(
+            "structural-vision.model-tensor-directory.v2",
+            {
+                "files": [item.to_dict() for item in ordered_files],
+                "tensors": [item.to_dict() for item in ordered_tensors],
+            },
+        )
+        if self.tensor_directory_digest != expected_directory_digest:
+            raise ContractError("tensor directory digest does not match its model files and descriptors")
+        object.__setattr__(self, "files", ordered_files)
+        object.__setattr__(self, "tensors", ordered_tensors)
 
     @classmethod
     def from_headers(
@@ -500,28 +521,28 @@ class ModelGroundSpec:
         ordered_headers = tuple(sorted(headers, key=lambda item: item.model_file.file_path))
         if not ordered_headers:
             raise ContractError("ModelGroundSpec requires at least one Safetensors header")
+        ordered_files = tuple(header.model_file for header in ordered_headers)
+        ordered_tensors = tuple(
+            descriptor
+            for header in ordered_headers
+            for descriptor in header.tensors.values()
+        )
+        ordered_tensors = tuple(
+            sorted(ordered_tensors, key=lambda item: (item.model_file_digest, item.name))
+        )
         tensor_directory_digest = canonical_digest(
-            "structural-vision.model-tensor-directory.v1",
+            "structural-vision.model-tensor-directory.v2",
             {
-                "files": [
-                    {
-                        "file_path": header.model_file.file_path,
-                        "model_file_digest": header.model_file.digest,
-                        "header_digest": header.header_digest,
-                        "tensors": {
-                            name: descriptor.digest
-                            for name, descriptor in header.tensors.items()
-                        },
-                    }
-                    for header in ordered_headers
-                ],
+                "files": [item.to_dict() for item in ordered_files],
+                "tensors": [item.to_dict() for item in ordered_tensors],
             },
         )
         return cls(
             model_id=model_id,
             revision=revision,
             architecture=architecture,
-            files=tuple(header.model_file for header in ordered_headers),
+            files=ordered_files,
+            tensors=ordered_tensors,
             tensor_directory_digest=tensor_directory_digest,
         )
 
@@ -532,6 +553,7 @@ class ModelGroundSpec:
             "revision": self.revision,
             "architecture": thaw_json(self.architecture),
             "files": [item.to_dict() for item in self.files],
+            "tensors": [item.to_dict() for item in self.tensors],
             "tensor_directory_digest": self.tensor_directory_digest,
         }
 
