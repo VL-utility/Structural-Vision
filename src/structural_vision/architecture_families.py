@@ -182,7 +182,7 @@ class ArchitectureFamilyAssessment:
     model_revision: str
     model_ground_digest: str
     graph_digest: str
-    architecture_claim: str | None
+    architecture_claim: str | tuple[str, ...] | None
     claim_valid: bool
     status: str
     matched_requirements: Mapping[str, tuple[str, ...]]
@@ -205,7 +205,13 @@ class ArchitectureFamilyAssessment:
         _require_digest(self.model_ground_digest, "model_ground_digest")
         _require_digest(self.graph_digest, "graph_digest")
         if self.architecture_claim is not None:
-            _require_text(self.architecture_claim, "architecture_claim")
+            if type(self.architecture_claim) is str:
+                _require_text(self.architecture_claim, "architecture_claim")
+            else:
+                claims = _unique_text(self.architecture_claim, "architecture_claims")
+                if not claims:
+                    raise ArchitectureFamilyRefused("architecture_claims cannot be empty")
+                object.__setattr__(self, "architecture_claim", claims)
         if type(self.claim_valid) is not bool:
             raise ArchitectureFamilyRefused("claim_valid must be boolean")
         if self.status not in {
@@ -250,7 +256,11 @@ class ArchitectureFamilyAssessment:
             "model_revision": self.model_revision,
             "model_ground_digest": self.model_ground_digest,
             "graph_digest": self.graph_digest,
-            "architecture_claim": self.architecture_claim,
+            "architecture_claim": (
+                list(self.architecture_claim)
+                if isinstance(self.architecture_claim, tuple)
+                else self.architecture_claim
+            ),
             "claim_valid": self.claim_valid,
             "status": self.status,
             "matched_requirements": {
@@ -286,7 +296,11 @@ class ArchitectureFamilyAssessment:
                 model_revision=payload["model_revision"],
                 model_ground_digest=payload["model_ground_digest"],
                 graph_digest=payload["graph_digest"],
-                architecture_claim=payload["architecture_claim"],
+                architecture_claim=(
+                    tuple(payload["architecture_claim"])
+                    if isinstance(payload["architecture_claim"], list)
+                    else payload["architecture_claim"]
+                ),
                 claim_valid=payload["claim_valid"],
                 status=payload["status"],
                 matched_requirements=payload["matched_requirements"],
@@ -438,9 +452,20 @@ def assess_architecture_family(
     architecture = graph.model_ground.architecture
     raw_claim = architecture.get(contract.claim_field)
     claim_valid = raw_claim is None or (
-        type(raw_claim) is str and bool(raw_claim.strip())
+        (type(raw_claim) is str and bool(raw_claim.strip()))
+        or (
+            isinstance(raw_claim, (list, tuple))
+            and bool(raw_claim)
+            and all(type(item) is str and item.strip() for item in raw_claim)
+            and len({item.strip().lower() for item in raw_claim}) == len(raw_claim)
+        )
     )
-    claim = raw_claim.strip().lower() if type(raw_claim) is str and raw_claim.strip() else None
+    if type(raw_claim) is str and raw_claim.strip():
+        claim: str | tuple[str, ...] | None = raw_claim.strip().lower()
+    elif claim_valid and isinstance(raw_claim, (list, tuple)):
+        claim = tuple(item.strip().lower() for item in raw_claim)
+    else:
+        claim = None
 
     matched: dict[str, tuple[str, ...]] = {}
     missing: list[str] = []
@@ -458,7 +483,12 @@ def assess_architecture_family(
                 unresolved.add(node_id)
 
     structural_complete = not missing
-    claim_matches = claim in contract.config_claims
+    claim_values = (
+        (claim,) if isinstance(claim, str)
+        else claim if isinstance(claim, tuple)
+        else ()
+    )
+    claim_matches = any(item in contract.config_claims for item in claim_values)
     conflicts: list[str] = []
     if not claim_valid:
         conflicts.append("architecture_family_claim_is_not_nonempty_text")
