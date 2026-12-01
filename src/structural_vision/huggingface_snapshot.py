@@ -195,6 +195,8 @@ class PinnedHuggingFaceSnapshotCapture:
         if len(self.config_file.data) > MAX_CONFIG_BYTES:
             raise HuggingFaceSnapshotRefused("config.json exceeds the 4 MiB import bound")
 
+        if isinstance(self.shards, (str, bytes)) or not isinstance(self.shards, Sequence):
+            raise HuggingFaceSnapshotRefused("shards must be a finite sequence")
         shards = tuple(self.shards)
         if not 1 <= len(shards) <= MAX_SHARDS:
             raise HuggingFaceSnapshotRefused(
@@ -218,6 +220,13 @@ class PinnedHuggingFaceSnapshotCapture:
             if len(self.index_file.data) > MAX_INDEX_BYTES:
                 raise HuggingFaceSnapshotRefused("Safetensors index exceeds the 64 MiB import bound")
 
+        if (
+            isinstance(self.tokenizer_files, (str, bytes))
+            or not isinstance(self.tokenizer_files, Sequence)
+            or isinstance(self.auxiliary_files, (str, bytes))
+            or not isinstance(self.auxiliary_files, Sequence)
+        ):
+            raise HuggingFaceSnapshotRefused("tokenizer_files and auxiliary_files must be finite sequences")
         tokenizers = tuple(self.tokenizer_files)
         auxiliaries = tuple(self.auxiliary_files)
         if any(not isinstance(item, RepositoryFileCapture) for item in (*tokenizers, *auxiliaries)):
@@ -528,6 +537,13 @@ class PinnedHuggingFaceSnapshotReceipt:
             (self.snapshot_digest, "snapshot_digest"),
         ):
             _require_digest(value, label)
+        if (
+            isinstance(self.artifact_refs, (str, bytes))
+            or not isinstance(self.artifact_refs, Sequence)
+            or isinstance(self.shard_headers, (str, bytes))
+            or not isinstance(self.shard_headers, Sequence)
+        ):
+            raise HuggingFaceSnapshotRefused("receipt artifact and shard directories must be finite sequences")
         artifacts = tuple(self.artifact_refs)
         shards = tuple(self.shard_headers)
         if artifacts != tuple(sorted(artifacts, key=lambda item: (item.role, item.file_path))):
