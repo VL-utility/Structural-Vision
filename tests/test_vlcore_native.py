@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from structural_vision.contracts.canonical import thaw_json
+from structural_vision.contracts.canonical import thaw_json
 from structural_vision.data_ground import DataGround
 from structural_vision.realization import (
     RealizationError,
