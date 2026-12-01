@@ -525,8 +525,16 @@ class PersistentStructuralMemory:
             for field in ("ground", "subject", "observation")
         ):
             raise MemoryIntegrityError("model-state intention subcontracts are malformed")
+        intention_ground = intention.get("ground")
+        if not isinstance(intention_ground, dict):
+            raise MemoryIntegrityError("model-state intention Ground identity is malformed")
         if (
-            canonical_digest(GroundRef.SCHEMA, ground) != snapshot.model_ground_digest
+            ground.get("schema") != GroundRef.SCHEMA
+            or ground.get("ground_id") != snapshot.model_id
+            or ground.get("revision") != snapshot.model_revision
+            or ground.get("spec_digest") != snapshot.model_ground_digest
+            or canonical_digest(GroundRef.SCHEMA, ground)
+                != canonical_digest(GroundRef.SCHEMA, intention_ground)
             or canonical_digest(RealizerSpec.SCHEMA, realizer) != snapshot.realizer_digest
             or receipt.get("output_digest") != snapshot.state_payload_digest
         ):
@@ -547,7 +555,7 @@ class PersistentStructuralMemory:
             intention.get("schema") != ObserverIntention.SCHEMA
             or intention.get("task") != "model-state.capture.v1"
             or intention.get("subject", {}).get("content_digest") != snapshot.input_prefix_digest
-            or intention.get("ground", {}).get("digest") != snapshot.model_ground_digest
+            or intention.get("ground", {}).get("spec_digest") != snapshot.model_ground_digest
             or intention.get("projection") != [tensor.name for tensor in snapshot.tensors]
             or intention.get("observation") != expected_observation
         ):
@@ -570,7 +578,7 @@ class PersistentStructuralMemory:
             receipt.receipt_digest != snapshot.observation_receipt_digest
             or receipt.output_digest != snapshot.state_payload_digest
             or receipt.realizer.digest != snapshot.realizer_digest
-            or receipt.ground.digest != snapshot.model_ground_digest
+            or receipt.ground.spec_digest != snapshot.model_ground_digest
             or receipt.status not in (EpistemicStatus.EXACT, EpistemicStatus.BOUNDED)
         ):
             raise MemoryAdmissionError("receipt does not authenticate this model-state tensor set")
