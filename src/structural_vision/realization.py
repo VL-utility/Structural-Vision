@@ -706,16 +706,15 @@ class PythonFiniteObserverVerifier:
         visited = {(left, right)}
         while queue:
             current_left, current_right, word = queue.popleft()
+            if system.observations[current_left] != system.observations[current_right]:
+                return word
             for action in system.actions:
                 next_left = system.transitions[(current_left, action)]
                 next_right = system.transitions[(current_right, action)]
-                next_word = (*word, action)
-                if system.observations[next_left] != system.observations[next_right]:
-                    return next_word
                 pair = (next_left, next_right)
                 if pair not in visited:
                     visited.add(pair)
-                    queue.append((next_left, next_right, next_word))
+                    queue.append((next_left, next_right, (*word, action)))
         return None
 
     def verify(self, request: RealizationRequest, response: RealizationResponse) -> bool:
@@ -832,7 +831,7 @@ class PythonFiniteObserverVerifier:
                 if transitions[block] != expected_row:
                     return False
             width = max(0, (state_count - 1).bit_length())
-            if payload["register_width"] != width:
+            if type(payload["register_width"]) is not int or payload["register_width"] != width:
                 return False
             if type(payload["refinement_rounds"]) is not int or payload["refinement_rounds"] < 0:
                 return False
