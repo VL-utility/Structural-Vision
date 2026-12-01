@@ -789,7 +789,9 @@ class PythonFiniteObserverVerifier:
                 members = [state for state in document.states if block_of[state] == block]
                 if not members:
                     return self._reject(f"empty quotient block {block}")
-                expected_representatives.append(members[0])
+                # The quotient builder's canonical representative is the
+                # final source-order member assigned to each block.
+                expected_representatives.append(members[-1])
                 selected_outputs = {
                     tuple(
                         canonical_bytes(_value_json(document.outputs[state][field]))
@@ -802,7 +804,7 @@ class PythonFiniteObserverVerifier:
                 for state in members:
                     for action in document.actions:
                         target_block = block_of[document.transitions[state][action]]
-                        if target_block != block_of[document.transitions[members[0]][action]]:
+                        if target_block != block_of[document.transitions[members[-1]][action]]:
                             return self._reject(f"transition congruence failure in block {block}")
             if representatives != expected_representatives:
                 return self._reject("representative ordering or identity mismatch")
