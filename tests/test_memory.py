@@ -136,7 +136,7 @@ def test_checkpoint_cannot_claim_a_state_outside_journal_history(tmp_path):
     payload = json.loads(memory.checkpoint_path.read_text(encoding="utf-8"))
     payload["state"]["ground/a"]["revision"] = 9
     memory.checkpoint_path.write_bytes(
-        __import__("structural_vision.contracts", fromlist=["canonical_bytes"]).canonical_bytes(payload) + b"\n"
+        canonical_bytes(payload) + b"\n"
     )
     with pytest.raises(MemoryIntegrityError, match="digest mismatch"):
         PersistentStructuralMemory(root)
@@ -209,3 +209,150 @@ def test_separate_memory_instances_serialize_compare_and_swap_writes(tmp_path):
     restored = PersistentStructuralMemory(root)
     assert len(restored.history("shared")) == 1
     assert restored.get("shared")["value"] in (1, 2)
+
+
+from structural_vision.cache import (
+    CacheIdentity,
+    admit_cached_receipt,
+    get_cached_receipt,
+)
+from structural_vision.contracts import (
+    EpistemicStatus,
+    GroundSpec,
+    ObserverIntention,
+    ObservationReceipt,
+    RealizerSpec,
+    RepresentationRef,
+    ResourceVector,
+    SourceRef,
+    canonical_digest,
+)
+
+
+def _cache_receipt(*, status=EpistemicStatus.EXACT, source_bytes=b"cached source"):
+    source = SourceRef.from_bytes(
+        source_bytes, source_id="cache-fixture", revision="r1"
+    )
+    ground = GroundSpec(
+        ground_id="cache-ground",
+        revision="g1",
+        language="finite.v1",
+        state_space={"states": ["a", "b"]},
+        transitions=("stay",),
+        invariants=("total",),
+        observers=("parity",),
+    )
+    intention = ObserverIntention(
+        ground=ground.ref,
+        subject=source,
+        task="cache-test",
+        observation={"field": "parity"},
+        coordinate_domain="finite.v1",
+        projection=("parity",),
+        action_alphabet=("stay",),
+        budget=ResourceVector(compute_ops=10),
+    )
+    return ObservationReceipt(
+        source=source,
+        representation=RepresentationRef.from_payload("cache-view", "1", {"parity": [0, 1]}),
+        ground=ground.ref,
+        intention=intention,
+        realizer=RealizerSpec("python-reference", "r1", ("observe",)),
+        status=status,
+        output_digest=canonical_digest("cache-test-output.v1", {"value": "even"}),
+        evidence_scope="complete-finite-fixture",
+        resources=ResourceVector(compute_ops=4),
+    )
+
+
+def test_cache_admission_and_lookup_survive_memory_restart(tmp_path):
+    root = tmp_path / "memory"
+    memory = PersistentStructuralMemory(root)
+    receipt = _cache_receipt()
+    operation = {"operation": "finite-observer", "version": 1}
+    identity, revision = admit_cached_receipt(
+        memory, receipt, operation_contract=operation, pure=True, deterministic=True
+    )
+    assert revision.revision == 1
+    cached = get_cached_receipt(memory, identity)
+    assert cached == receipt.to_dict()
+
+    restored = PersistentStructuralMemory(root)
+    assert get_cached_receipt(restored, identity) == receipt.to_dict()
+    same_identity, same_revision = admit_cached_receipt(
+        restored, receipt, operation_contract=operation, pure=True, deterministic=True
+    )
+    assert same_identity == identity
+    assert same_revision == revision
+    assert len(restored.history(identity.memory_key)) == 1
+
+
+@pytest.mark.parametrize(
+    "pure,deterministic",
+    [(False, True), (True, False), (False, False)],
+)
+def test_cache_rejects_effectful_or_nondeterministic_operations(tmp_path, pure, deterministic):
+    memory = PersistentStructuralMemory(tmp_path / "memory")
+    with pytest.raises(Exception, match="pure deterministic"):
+        admit_cached_receipt(
+            memory,
+            _cache_receipt(),
+            operation_contract={"operation": "external-effect"},
+            pure=pure,
+            deterministic=deterministic,
+        )
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        EpistemicStatus.HEURISTIC,
+        EpistemicStatus.INDETERMINATE,
+        EpistemicStatus.UNKNOWN,
+        EpistemicStatus.REFUSED,
+        EpistemicStatus.FAILED,
+    ],
+)
+def test_cache_rejects_non_exact_or_non_bounded_receipts(tmp_path, status):
+    memory = PersistentStructuralMemory(tmp_path / "memory")
+    with pytest.raises(Exception, match="exact or bounded"):
+        admit_cached_receipt(
+            memory,
+            _cache_receipt(status=status),
+            operation_contract={"operation": "finite-observer"},
+            pure=True,
+            deterministic=True,
+        )
+
+
+def test_cache_identity_changes_with_source_and_operation_contract(tmp_path):
+    receipt = _cache_receipt()
+    source_changed = _cache_receipt(source_bytes=b"different source")
+    first = CacheIdentity.from_receipt(
+        receipt, operation_contract={"projection": ["parity"]},
+        pure=True, deterministic=True,
+    )
+    changed_source = CacheIdentity.from_receipt(
+        source_changed, operation_contract={"projection": ["parity"]},
+        pure=True, deterministic=True,
+    )
+    changed_operation = CacheIdentity.from_receipt(
+        receipt, operation_contract={"projection": ["identity"]},
+        pure=True, deterministic=True,
+    )
+    assert len({first.digest, changed_source.digest, changed_operation.digest}) == 3
+
+
+def test_cache_lookup_detects_receipt_tampering(tmp_path):
+    memory = PersistentStructuralMemory(tmp_path / "memory")
+    receipt = _cache_receipt()
+    identity, _ = admit_cached_receipt(
+        memory, receipt, operation_contract={"operation": "finite-observer"},
+        pure=True, deterministic=True,
+    )
+    path = memory._object_path(memory.history(identity.memory_key)[0].object_digest)
+    value = json.loads(path.read_text(encoding="utf-8"))
+    value["receipt"]["output_digest"] = "0" * 64
+    path.write_bytes(canonical_bytes(value))
+    with pytest.raises(MemoryIntegrityError, match="digest mismatch"):
+        get_cached_receipt(memory, identity)
