@@ -615,3 +615,14 @@ def test_exact_verifier_rejects_binary64_candidate_on_a_bf16_midpoint_plus_tiny_
     registry.register(realizer, verifier=verifier)
     with pytest.raises(RealizerVerificationError, match="rejected"):
         registry.realize(request)
+
+
+def test_bf16_codec_round_trips_every_finite_positive_and_negative_encoding():
+    from structural_vision.bf16_linear import _decode_bf16_fractions
+
+    for bits in range(1 << 16):
+        if ((bits >> 7) & 0xFF) == 0xFF:
+            continue
+        value = _decode_bf16_fractions(struct.pack("<H", bits))[0]
+        expected = 0 if bits == 0x8000 else bits
+        assert fraction_to_bf16_bits(value) == expected
