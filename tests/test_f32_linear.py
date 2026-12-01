@@ -298,53 +298,50 @@ def test_f32_linear_resource_feasibility_is_checked_before_backend_execution():
 
 
 @pytest.mark.parametrize(
-    "operation,shape,dtype",
+    "operation,semantics_id",
     [
-        ("linear", (2, 2), "F16"),
-        ("matmul", (2, 2), "F32"),
-        ("linear", (2,), "F32"),
+        ("matmul", F32_LINEAR_SEMANTICS),
+        ("linear", "unrecognized.linear.semantics.v0"),
     ],
 )
-def test_f32_linear_plan_refuses_unsupported_operator_or_parameter_dtype(
-    operation, shape, dtype
-):
+def test_f32_linear_plan_refuses_unsupported_operator_semantics(operation, semantics_id):
     fixture = build_fixture()
-    ground = fixture["model_ground"]
-    if operation == "linear" and dtype == "F16":
-        # An F16 parameter cannot be substituted for a model-bound F32 stream.
-        bad_value = NeuralValueSpec(
-            "W", "F16", (2, 2), "parameter",
-            tensor_descriptor_digest=fixture["graph"].values["W"].tensor_descriptor_digest,
+    bad_node = NeuralOperatorNode(
+        node_id="projection",
+        operation=operation,
+        semantics_id=semantics_id,
+        semantics_status="declared",
+        inputs=("x", "W", "b"),
+        outputs=("y",),
+        attributes={"transpose": False},
+    )
+    bad_graph = NeuralGraphSpec(
+        model_ground=fixture["model_ground"],
+        values=dict(fixture["graph"].values),
+        nodes=(bad_node,),
+        graph_inputs=("x",),
+        graph_outputs=("y",),
+    )
+    with pytest.raises(F32LinearRefused):
+        F32LinearPlan(
+            bad_graph,
+            "projection",
+            fixture["weight_stream"],
+            fixture["bias_stream"],
         )
-        with pytest.raises(NeuralGraphRefused):
-            NeuralGraphSpec(
-                model_ground=ground,
-                values={**dict(fixture["graph"].values), "W": bad_value},
-                nodes=fixture["graph"].nodes,
-                graph_inputs=("x",),
-                graph_outputs=("y",),
-            )
-    else:
-        bad_node = NeuralOperatorNode(
-            node_id="projection",
-            operation=operation,
-            semantics_id=F32_LINEAR_SEMANTICS,
-            semantics_status="declared",
-            inputs=("x", "W", "b"),
-            outputs=("y",),
-            attributes={"transpose": False},
-        )
-        bad_graph = NeuralGraphSpec(
-            model_ground=ground,
-            values=dict(fixture["graph"].values),
-            nodes=(bad_node,),
+
+
+def test_f32_linear_plan_rejects_parameter_dtype_mismatch_at_graph_admission():
+    fixture = build_fixture()
+    bad_value = NeuralValueSpec(
+        "W", "F16", (2, 2), "parameter",
+        tensor_descriptor_digest=fixture["graph"].values["W"].tensor_descriptor_digest,
+    )
+    with pytest.raises(NeuralGraphRefused):
+        NeuralGraphSpec(
+            model_ground=fixture["model_ground"],
+            values={**dict(fixture["graph"].values), "W": bad_value},
+            nodes=fixture["graph"].nodes,
             graph_inputs=("x",),
             graph_outputs=("y",),
         )
-        with pytest.raises(F32LinearRefused):
-            F32LinearPlan(
-                bad_graph,
-                "projection",
-                fixture["weight_stream"],
-                fixture["bias_stream"],
-            )
