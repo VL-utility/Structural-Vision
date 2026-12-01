@@ -8,6 +8,7 @@ zero-import and SHA-256 ABI contracts before registering its identity.
 from __future__ import annotations
 
 import hashlib
+from importlib.metadata import PackageNotFoundError, version as package_version
 from pathlib import Path
 import threading
 import time
@@ -110,6 +111,10 @@ class VLWasmRule90Realizer:
 
         self.wasm_path = path
         self.wasm_sha256 = hashlib.sha256(binary).hexdigest()
+        try:
+            self.wasmtime_version = package_version("wasmtime")
+        except PackageNotFoundError:
+            self.wasmtime_version = "unknown"
         self._wasmtime = wasmtime
         self._engine = engine
         self._module = module
@@ -124,7 +129,7 @@ class VLWasmRule90Realizer:
             realizer_id="the-virtual-layer.vl-wasm.rule90",
             revision=(
                 f"{WASM_RULE90_CRATE_VERSION}-abi{WASM_RULE90_ABI_VERSION}-"
-                f"{self.wasm_sha256[:16]}"
+                f"wasmtime{self.wasmtime_version}-{self.wasm_sha256[:16]}"
             ),
             capabilities=(self.OPERATION,),
             numerical_semantics="exact-discrete",
@@ -259,6 +264,7 @@ class VLWasmRule90Realizer:
             "schema": "structural-vision.vl-wasm-rule90-checkpoint.v1",
             "realizer_digest": self.spec.digest,
             "wasm_sha256": self.wasm_sha256,
+            "wasmtime_version": self.wasmtime_version,
             "abi_version": WASM_RULE90_ABI_VERSION,
             "module_import_count": 0,
             "state": "stateless",
@@ -268,13 +274,14 @@ class VLWasmRule90Realizer:
         return (
             isinstance(snapshot, Mapping)
             and set(snapshot) == {
-                "schema", "realizer_digest", "wasm_sha256", "abi_version",
-                "module_import_count", "state",
+                "schema", "realizer_digest", "wasm_sha256", "wasmtime_version",
+                "abi_version", "module_import_count", "state",
             }
             and snapshot.get("schema")
             == "structural-vision.vl-wasm-rule90-checkpoint.v1"
             and snapshot.get("realizer_digest") == self.spec.digest
             and snapshot.get("wasm_sha256") == self.wasm_sha256
+            and snapshot.get("wasmtime_version") == self.wasmtime_version
             and snapshot.get("abi_version") == WASM_RULE90_ABI_VERSION
             and snapshot.get("module_import_count") == 0
             and snapshot.get("state") == "stateless"
