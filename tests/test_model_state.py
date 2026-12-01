@@ -25,7 +25,7 @@ from structural_vision import (
     ResourceVector,
     SafetensorsHeader,
 )
-from structural_vision.contracts import ContractError, EpistemicStatus, canonical_digest
+from structural_vision.contracts import EpistemicStatus, canonical_digest
 
 
 def model_and_graph():
@@ -103,8 +103,14 @@ def capture_state(memory, model, graph, *, position, parent=None, state_kind="re
         if large
         else struct.pack("<4f", float(position + 1), 0.25, -0.5, 2.0)
     )
+    first_tensor_name = (
+        "attention.key_cache" if state_kind == "kv-cache" else "layer0.recurrent.hidden"
+    )
+    second_tensor_name = (
+        "attention.value_cache" if state_kind == "kv-cache" else "layer0.convolution.history"
+    )
     hidden = ModelStateTensor.from_bytes(
-        "layer0.recurrent.hidden",
+        first_tensor_name,
         "F32",
         hidden_shape,
         hidden_bytes,
@@ -112,7 +118,7 @@ def capture_state(memory, model, graph, *, position, parent=None, state_kind="re
     )
     conv_bytes = struct.pack("<4f", 0.0, float(position), 1.0, -1.0)
     conv = ModelStateTensor.from_bytes(
-        "layer0.convolution.history",
+        second_tensor_name,
         "F32",
         (4,),
         conv_bytes,
@@ -344,7 +350,7 @@ def test_large_kv_state_is_verified_and_read_in_bounded_chunks(tmp_path):
     memory.put_model_state(snapshot, receipt, expected_revision=0)
     restored = PersistentStructuralMemory(root).restore_model_state(snapshot.memory_key)
 
-    tensor = restored.tensors["layer0.recurrent.hidden"]
+    tensor = restored.tensors["attention.key_cache"]
     assert tensor.byte_length > 65_536
     chunks = tuple(restored.iter_tensor_chunks(tensor.name, chunk_size=8192))
     assert sum(len(chunk) for chunk in chunks) == tensor.byte_length
@@ -352,3 +358,11 @@ def test_large_kv_state_is_verified_and_read_in_bounded_chunks(tmp_path):
     assert restored.verify_tensor(tensor.name)["status"] == "PASS"
     with pytest.raises(ModelStateRefused, match="bounded"):
         restored.read_tensor_range(tensor.name, 0, 65_537)
+
+
+def test_model_state_future_expected_revision_returns_explicit_conflict(tmp_path):
+    memory = PersistentStructuralMemory(tmp_path / "memory")
+    model, graph = model_and_graph()
+    first, receipt, _, _ = capture_state(memory, model, graph, position=0)
+    with pytest.raises(MemoryConflict, match="stale model-state head"):
+        memory.put_model_state(first, receipt, expected_revision=1)
