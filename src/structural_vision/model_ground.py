@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 import hashlib
 import json
 import math
@@ -265,7 +266,7 @@ class SafetensorsHeader:
         if self.header_digest != expected:
             raise ModelGroundRefused("Safetensors header identity digest mismatch")
         object.__setattr__(self, "metadata", freeze_mapping(dict(sorted(metadata.items())), "metadata"))
-        object.__setattr__(self, "tensors", freeze_mapping(dict(sorted(tensors.items())), "tensors"))
+        object.__setattr__(self, "tensors", MappingProxyType(dict(sorted(tensors.items()))))
 
     @classmethod
     def from_prefix(
