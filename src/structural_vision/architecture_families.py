@@ -77,6 +77,8 @@ class ArchitectureNodeRequirement:
     distinct_attribute: str | None = None
     minimum_distinct_values: int = 0
     require_graph_input_edge: bool = False
+    graph_input_attribute: str | None = None
+    minimum_distinct_graph_inputs: int = 0
 
     SCHEMA = "structural-vision.architecture-node-requirement.v1"
 
@@ -101,6 +103,16 @@ class ArchitectureNodeRequirement:
             )
         if type(self.require_graph_input_edge) is not bool:
             raise ArchitectureFamilyRefused("require_graph_input_edge must be boolean")
+        if self.graph_input_attribute is not None:
+            _require_text(self.graph_input_attribute, "graph_input_attribute")
+            if type(self.minimum_distinct_graph_inputs) is not int or self.minimum_distinct_graph_inputs < 1:
+                raise ArchitectureFamilyRefused(
+                    "minimum_distinct_graph_inputs must be positive when graph_input_attribute is set"
+                )
+        elif self.minimum_distinct_graph_inputs != 0:
+            raise ArchitectureFamilyRefused(
+                "minimum_distinct_graph_inputs requires graph_input_attribute"
+            )
         object.__setattr__(self, "operation_aliases", aliases)
 
     def to_dict(self) -> dict[str, Any]:
@@ -112,6 +124,8 @@ class ArchitectureNodeRequirement:
             "distinct_attribute": self.distinct_attribute,
             "minimum_distinct_values": self.minimum_distinct_values,
             "require_graph_input_edge": self.require_graph_input_edge,
+            "graph_input_attribute": self.graph_input_attribute,
+            "minimum_distinct_graph_inputs": self.minimum_distinct_graph_inputs,
         }
 
     @property
@@ -428,6 +442,7 @@ def _requirement_matches(
     graph_inputs = set(graph.graph_inputs)
     matched: list[str] = []
     distinct_values: set[str] = set()
+    distinct_graph_inputs: set[str] = set()
     for node in graph.nodes:
         if node.node_id not in relevant_node_ids:
             continue
@@ -435,6 +450,15 @@ def _requirement_matches(
             continue
         if requirement.require_graph_input_edge and not graph_inputs.intersection(node.inputs):
             continue
+        if requirement.graph_input_attribute is not None:
+            graph_input_id = node.attributes.get(requirement.graph_input_attribute)
+            if (
+                type(graph_input_id) is not str
+                or graph_input_id not in graph_inputs
+                or graph_input_id not in node.inputs
+            ):
+                continue
+            distinct_graph_inputs.add(graph_input_id)
         if requirement.distinct_attribute is not None:
             attribute = node.attributes.get(requirement.distinct_attribute)
             if type(attribute) is not str or not attribute.strip():
@@ -448,6 +472,11 @@ def _requirement_matches(
         and len(distinct_values) < requirement.minimum_distinct_values
     ):
         return tuple(matched)
+    if (
+        requirement.graph_input_attribute is not None
+        and len(distinct_graph_inputs) < requirement.minimum_distinct_graph_inputs
+    ):
+        return tuple(matched)
     return tuple(matched)
 
 
@@ -458,14 +487,26 @@ def _requirement_satisfied(
 ) -> bool:
     if len(node_ids) < requirement.minimum_matches:
         return False
+    nodes = {node.node_id: node for node in graph.nodes}
     if requirement.distinct_attribute is not None:
-        nodes = {node.node_id: node for node in graph.nodes}
         distinct = {
             nodes[node_id].attributes.get(requirement.distinct_attribute)
             for node_id in node_ids
             if type(nodes[node_id].attributes.get(requirement.distinct_attribute)) is str
         }
         if len(distinct) < requirement.minimum_distinct_values:
+            return False
+    if requirement.graph_input_attribute is not None:
+        graph_inputs = set(graph.graph_inputs)
+        distinct_inputs = {
+            nodes[node_id].attributes.get(requirement.graph_input_attribute)
+            for node_id in node_ids
+            if (
+                nodes[node_id].attributes.get(requirement.graph_input_attribute) in graph_inputs
+                and nodes[node_id].attributes.get(requirement.graph_input_attribute) in nodes[node_id].inputs
+            )
+        }
+        if len(distinct_inputs) < requirement.minimum_distinct_graph_inputs:
             return False
     return True
 
@@ -719,6 +760,8 @@ def standard_architecture_family_contracts() -> tuple[ArchitectureFamilyContract
                     distinct_attribute="modality",
                     minimum_distinct_values=2,
                     require_graph_input_edge=True,
+                    graph_input_attribute="modality_input",
+                    minimum_distinct_graph_inputs=2,
                 ),
                 ArchitectureNodeRequirement(
                     "multimodal-fusion",
