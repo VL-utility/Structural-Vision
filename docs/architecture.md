@@ -27,6 +27,14 @@ The \`OnlineObserver\` is a second execution path for sequences of already extra
 
 The online path is O(d) after unit feature extraction, where d is the latent dimension. The batch path provides whole-source relational analysis; the online path provides low-latency sequential prediction. Together they cover source-level structure and event-level adaptation.
 
+## DataGround and Ground formation
+
+A bounded raw byte window is bound to a SourceRef and admitted as a DataGround over `(Z/256Z)^n`. Declared lenses produce typed RepresentationRefs and preserve the source identity. The existing byte adapter maps the same DataGround into Observation units and relationships.
+
+A finite transition Ground can be loaded from the `structural-vision.finite-transition-system.v1` JSON schema. Each ObserverIntention selects a projection from the Ground's declared output fields. The exact quotient is formed for all finite action words and carries shortest distinguishing witnesses plus an ObservationReceipt.
+
+See [DataGround and exact finite observers](data-ground.md) for the schema and API.
+
 ## Exact finite quotient path
 
 \`FiniteObservationSystem\` is an optional symbolic contract with a finite state set, finite action set, total deterministic transition function, and hashable observation labels. Partition refinement merges two states precisely when their current observations and every action's successor classes agree. The generated quotient is replay-verified.
