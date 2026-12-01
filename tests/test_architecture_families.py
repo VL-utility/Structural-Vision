@@ -389,3 +389,12 @@ def test_multimodal_contract_rejects_unknown_modality_labels():
     )
     assert assessment.status == ASSESSMENT_PARTIAL
     assert "modality-encoders" in assessment.missing_requirements
+
+
+def test_standard_family_contracts_round_trip_with_stable_digests():
+    from structural_vision.architecture_families import ArchitectureFamilyContract
+
+    for contract in standard_architecture_family_contracts():
+        restored = ArchitectureFamilyContract.from_dict(contract.to_dict())
+        assert restored == contract
+        assert restored.digest == contract.digest
