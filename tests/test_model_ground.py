@@ -1,11 +1,10 @@
+import hashlib
 import json
 
 import pytest
 
-from structural_vision.contracts import SourceScope
+from structural_vision.contracts import ContractError, SourceScope
 from structural_vision.model_ground import (
-    DTYPE_WIDTHS,
-    MAX_HEADER_BYTES,
     ModelGroundRefused,
     ModelGroundSpec,
     SafetensorsHeader,
@@ -60,7 +59,7 @@ def test_header_capture_is_not_confused_with_parameter_payload():
         file_path="weights.safetensors",
         file_size=file_size,
     )
-    assert parsed.model_file.header_source.content_digest != __import__("hashlib").sha256(
+    assert parsed.model_file.header_source.content_digest != hashlib.sha256(
         prefix + b"\x00" * 8
     ).hexdigest()
     assert parsed.model_file.file_size == file_size
@@ -195,7 +194,7 @@ def test_model_ground_spec_requires_matching_model_revision():
         prefix, model_id="example/model", revision="r4",
         file_path="model.safetensors", file_size=file_size,
     )
-    with pytest.raises(Exception, match="match model identity"):
+    with pytest.raises(ContractError, match="match model identity"):
         ModelGroundSpec(
             model_id="other/model",
             revision="r4",
