@@ -74,7 +74,10 @@ class GroundSpec:
         ):
             require_text(value, name)
         for name in ("transitions", "invariants", "observers"):
-            raw = tuple(getattr(self, name))
+            supplied = getattr(self, name)
+            if isinstance(supplied, (str, bytes)):
+                raise ContractError(f"{name} must be a sequence of labels")
+            raw = tuple(supplied)
             if any(type(item) is not str or not item.strip() for item in raw):
                 raise ContractError(f"{name} must contain non-empty strings")
             if len(raw) != len(set(raw)):
