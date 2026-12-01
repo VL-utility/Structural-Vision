@@ -80,10 +80,11 @@ def test_tensor_range_ground_binds_exact_verified_range():
     observed = parsed.tensor_range_ground("embedding", tensor_bytes)
 
     descriptor = parsed.tensor("embedding")
-    assert observed.source.scope is SourceScope.VERIFIED_RANGE
+    assert observed.source.scope is SourceScope.OBSERVED_RANGE
     assert observed.source.locator["byte_start"] == descriptor.absolute_start
     assert observed.source.locator["byte_end"] == descriptor.absolute_end
     assert observed.source.locator["model_file_digest"] == parsed.model_file.digest
+    assert observed.source.locator["byte_end"] - observed.source.locator["byte_start"] == len(tensor_bytes)
     assert observed.data == tensor_bytes
 
 
@@ -267,3 +268,120 @@ def test_safetensors_header_directory_is_immutable_after_admission():
         parsed.tensors["other"] = parsed.tensor("weight")
     with pytest.raises(TypeError):
         parsed.metadata["format"] = "modified"
+
+
+@pytest.mark.parametrize(
+    "header,payload_bytes,expected_dtype,expected_bits",
+    [
+        ({"weight": {"dtype": "F4", "shape": [2], "data_offsets": [0, 1]}}, 1, "F4", 4),
+        ({"weight": {"dtype": "F6_E3M2", "shape": [4], "data_offsets": [0, 3]}}, 3, "F6_E3M2", 6),
+        ({"weight": {"dtype": "F8_E8M0", "shape": [3], "data_offsets": [0, 3]}}, 3, "F8_E8M0", 8),
+        ({"weight": {"dtype": "C64", "shape": [2], "data_offsets": [0, 16]}}, 16, "C64", 64),
+    ],
+)
+def test_safetensors_dtype_bit_widths_include_subbyte_and_current_types(
+    header, payload_bytes, expected_dtype, expected_bits
+):
+    prefix, file_size = safetensors_prefix(header, payload_bytes)
+    parsed = SafetensorsHeader.from_prefix(
+        prefix, model_id="m", revision="r", file_path="f.safetensors", file_size=file_size
+    )
+    descriptor = parsed.tensor("weight")
+    assert descriptor.dtype == expected_dtype
+    assert descriptor.element_bits == expected_bits
+    assert descriptor.numerical_dtype_admitted
+    assert descriptor.byte_size_verified_from_shape
+
+
+def test_safetensors_rejects_subbyte_tensor_with_unaligned_bit_count():
+    header = {"weight": {"dtype": "F4", "shape": [3], "data_offsets": [0, 2]}}
+    prefix, file_size = safetensors_prefix(header, 2)
+    with pytest.raises(ModelGroundRefused, match="shape/dtype byte size"):
+        SafetensorsHeader.from_prefix(
+            prefix, model_id="m", revision="r", file_path="f.safetensors", file_size=file_size
+        )
+
+
+@pytest.mark.parametrize(
+    "header,payload_bytes,match",
+    [
+        (
+            {
+                "first": {"dtype": "U8", "shape": [4], "data_offsets": [0, 4]},
+                "second": {"dtype": "U8", "shape": [4], "data_offsets": [8, 12]},
+            },
+            12,
+            "unindexed gap",
+        ),
+        (
+            {"only": {"dtype": "U8", "shape": [4], "data_offsets": [0, 4]}},
+            8,
+            "complete Safetensors data buffer",
+        ),
+    ],
+)
+def test_safetensors_requires_tensor_ranges_to_cover_the_complete_buffer(
+    header, payload_bytes, match
+):
+    prefix, file_size = safetensors_prefix(header, payload_bytes)
+    with pytest.raises(ModelGroundRefused, match=match):
+        SafetensorsHeader.from_prefix(
+            prefix, model_id="m", revision="r", file_path="f.safetensors", file_size=file_size
+        )
+
+
+def test_safetensors_rejects_header_that_does_not_begin_with_object_brace():
+    raw = b' {"weight":{"dtype":"U8","shape":[1],"data_offsets":[0,1]}}'
+    header_length = ((len(raw) + 7) // 8) * 8
+    prefix = header_length.to_bytes(8, "little") + raw + b" " * (header_length - len(raw))
+    with pytest.raises(ModelGroundRefused, match="must begin"):
+        SafetensorsHeader.from_prefix(
+            prefix, model_id="m", revision="r", file_path="f.safetensors",
+            file_size=len(prefix) + 1,
+        )
+
+
+def test_model_ground_tensor_directory_digest_is_derived_from_actual_descriptors():
+    parsed = model_ground_header()
+    model = ModelGroundSpec.from_headers(
+        model_id="example/model",
+        revision="r9",
+        architecture={"model_type": "fixture"},
+        headers=(parsed,),
+    )
+    assert {tensor.digest for tensor in model.tensors} == {
+        tensor.digest for tensor in parsed.tensors.values()
+    }
+    assert model.to_dict()["schema"] == ModelGroundSpec.SCHEMA
+    forged = ModelGroundSpec(
+        model_id=model.model_id,
+        revision=model.revision,
+        architecture=model.architecture,
+        files=model.files,
+        tensors=(),
+        tensor_directory_digest=model.tensor_directory_digest,
+    )
+    with pytest.raises(ContractError, match="tensor directory digest"):
+        forged.digest
+
+
+def model_ground_header():
+    header = {
+        "weight": {"dtype": "F32", "shape": [2, 2], "data_offsets": [0, 16]},
+    }
+    prefix, file_size = safetensors_prefix(header, 16)
+    return SafetensorsHeader.from_prefix(
+        prefix, model_id="example/model", revision="r9",
+        file_path="weights.safetensors", file_size=file_size,
+    )
+
+
+def test_observed_tensor_window_is_not_mislabeled_as_cryptographically_verified():
+    header = {"weight": {"dtype": "U8", "shape": [2], "data_offsets": [0, 2]}}
+    prefix, file_size = safetensors_prefix(header, 2)
+    parsed = SafetensorsHeader.from_prefix(
+        prefix, model_id="m", revision="r", file_path="f.safetensors", file_size=file_size
+    )
+    window = parsed.tensor_range_ground("weight", b"xx")
+    assert window.source.scope is SourceScope.OBSERVED_RANGE
+    assert window.source.scope is not SourceScope.VERIFIED_RANGE
