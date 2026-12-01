@@ -11,6 +11,7 @@ from structural_vision.architecture_families import (
     CLASSIFICATION_AMBIGUOUS,
     CLASSIFICATION_SUPPORTED,
     ArchitectureFamilyAssessment,
+    ArchitectureFamilyRefused,
     ArchitectureFamilyVerifier,
     assess_architecture_families,
     assess_architecture_family,
