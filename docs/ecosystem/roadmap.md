@@ -128,7 +128,8 @@ Converge E-CPU Structural Memory and The Virtual Layer's persistent storage mech
 - [x] Define the realizer protocol: capability declaration, accepted operations, estimate, execute, resource receipt, and checkpoint/recovery.
 - [x] Define a separate verifier protocol with its own identity, supported operation set, checkpoint, and restore contract.
 - [x] Add the pure Python finite-observer realizer and product-state BFS verifier.
-- [ ] Integrate The Virtual Layer's Rust `vl-core` as an optional native realizer.
+- [x] Add an optional native realizer for the pinned `vl-core` periodic-ring Rule 90 C ABI; this is a kernel-level conformance slice, not a claim that the full Rust core implements the finite-observer quotient protocol.
+- [ ] Expand native integration to additional `vl-core` operators and Grounds through separately verified operation contracts.
 - [ ] Integrate the import-free WASM build and verify its module contract.
 - [ ] Add optional CUDA/accelerator adapters with explicit numerical precision and fallback semantics.
 - [ ] Connect E-CPU MailCPU/HeadlessOS/Hypervisor as a separate stateful and distributed realizer.
@@ -137,7 +138,8 @@ Converge E-CPU Structural Memory and The Virtual Layer's persistent storage mech
 
 **Acceptance tests**
 
-- [ ] Differential parity across Python, Rust, WASM, and accelerator backends for exact deterministic operations.
+- [x] Differential parity between the pinned Rust Rule 90 kernel and an independent stepwise Python verifier, under the same source/Ground/intention contract.
+- [ ] Extend differential parity across Python, Rust, WASM, and accelerator backends for additional exact deterministic operations.
 - [ ] Typed precision and error-enclosure reports for approximate numerical paths.
 - [x] Resource estimates are checked before execution; execution and verifier latency are checked against the intention budget.
 - [ ] Receiver-owned authority and effect policy for stateful and external operations.
@@ -146,7 +148,7 @@ Converge E-CPU Structural Memory and The Virtual Layer's persistent storage mech
 - [x] Registry checkpoints bind exact backend/verifier identities, validate all snapshots, and then delegate restoration.
 - [ ] Recovery and placement changes preserve semantic identities and accepted state across heterogeneous hosts.
 
-**Implemented protocol:** `realization.py`, `tests/test_realization.py`, `docs/realization.md`, and `examples/realization.py`. The Python reference path is the first conformance target for native and distributed realizers.
+**Implemented protocol:** `realization.py`, `vlcore.py`, `tests/test_realization.py`, `tests/test_vlcore_native.py`, `.github/workflows/vl-core-native.yml`, `docs/realization.md`, and `examples/realization.py`. The Python finite-observer path remains the quotient reference; the optional native Rule 90 kernel is a separately scoped parity target.
 
 ## M6 — Model and learned-system Grounds
 
