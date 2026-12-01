@@ -261,6 +261,8 @@ class ModelStateSnapshot:
             raise ModelStateRefused("model-state snapshot requires a valid observation receipt")
         if receipt.ground.digest != model_ground.ref.digest:
             raise ModelStateRefused("state receipt Ground differs from the supplied ModelGround")
+        if receipt.intention.subject.content_digest != input_prefix_digest:
+            raise ModelStateRefused("input prefix digest differs from the receipt's observed source")
         if receipt.status not in (EpistemicStatus.EXACT, EpistemicStatus.BOUNDED):
             raise ModelStateRefused("model-state snapshot requires exact or bounded receipt evidence")
         if parent is not None and not isinstance(parent, ModelStateSnapshot):
