@@ -54,7 +54,10 @@ class ObserverIntention:
         require_text(self.coordinate_domain, "coordinate_domain")
         object.__setattr__(self, "observation", freeze_mapping(self.observation, "observation"))
         for name in ("projection", "action_alphabet", "authority_requirements"):
-            values = tuple(getattr(self, name))
+            supplied = getattr(self, name)
+            if isinstance(supplied, (str, bytes)):
+                raise ContractError(f"{name} must be a sequence of labels")
+            values = tuple(supplied)
             if any(type(value) is not str or not value.strip() for value in values):
                 raise ContractError(f"{name} must contain non-empty strings")
             if len(values) != len(set(values)):
