@@ -23,7 +23,7 @@ from .data_ground import DataGround, DataGroundRefused, MAX_WINDOW
 
 SAFETENSORS_HEADER_SCHEMA = "structural-vision.safetensors-header.v1"
 MODEL_FILE_SCHEMA = "structural-vision.model-file-ref.v1"
-TENSOR_SCHEMA = "structural-vision.tensor-descriptor.v1"
+TENSOR_SCHEMA = "structural-vision.tensor-descriptor.v2"
 MODEL_GROUND_SCHEMA = "structural-vision.model-ground-spec.v2"
 MAX_HEADER_BYTES = 16 * 1024 * 1024
 
@@ -58,7 +58,7 @@ DTYPE_WIDTHS: dict[str, int] = {
     for name, bits in DTYPE_BITS.items()
     if bits >= 8
 }
-MAX_FILE_SIZE = (1 << 48) - 1
+MAX_FILE_SIZE = (1 << 48) - 1\nMAX_TENSOR_RANK = 64
 
 
 class ModelGroundRefused(ValueError):
@@ -93,8 +93,8 @@ def _strict_json_object(raw: bytes) -> dict[str, Any]:
 
 
 def _strict_nonnegative_int(value: Any, name: str) -> int:
-    if type(value) is not int or value < 0:
-        raise ModelGroundRefused(f"{name} must be a non-negative integer")
+    if type(value) is not int or not 0 <= value <= MAX_FILE_SIZE:
+        raise ModelGroundRefused(f"{name} must be a non-negative 48-bit integer")
     return value
 
 
@@ -173,7 +173,7 @@ class TensorDescriptor:
     absolute_end: int
     data_start: int
     model_file_digest: str
-    element_width: int | None
+    element_bits: int | None
 
     SCHEMA = TENSOR_SCHEMA
 
@@ -201,8 +201,10 @@ class TensorDescriptor:
             raise ContractError("absolute tensor start is inconsistent with data_start")
         if self.absolute_end != self.data_start + self.relative_end:
             raise ContractError("absolute tensor end is inconsistent with data_start")
-        if self.element_width is not None and (type(self.element_width) is not int or self.element_width <= 0):
-            raise ContractError("element_width must be positive or None")
+        if self.element_bits is not None and (
+            type(self.element_bits) is not int or not 1 <= self.element_bits <= 64
+        ):
+            raise ContractError("element_bits must be between 1 and 64 or None")
         digest = self.model_file_digest
         if type(digest) is not str or len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
             raise ContractError("model_file_digest must be a lowercase SHA-256 digest")
@@ -216,15 +218,22 @@ class TensorDescriptor:
         return math.prod(self.shape)
 
     @property
+    def element_width(self) -> int | None:
+        """Whole-byte element width; sub-byte dtypes intentionally return None."""
+        if self.element_bits is None or self.element_bits % 8:
+            return None
+        return self.element_bits // 8
+
+    @property
     def byte_size_verified_from_shape(self) -> bool:
-        return (
-            self.element_width is not None
-            and self.element_count * self.element_width == self.byte_length
-        )
+        if self.element_bits is None:
+            return False
+        total_bits = self.element_count * self.element_bits
+        return total_bits % 8 == 0 and total_bits // 8 == self.byte_length
 
     @property
     def numerical_dtype_admitted(self) -> bool:
-        return self.element_width is not None and self.byte_size_verified_from_shape
+        return self.element_bits is not None and self.byte_size_verified_from_shape
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -238,6 +247,7 @@ class TensorDescriptor:
             "absolute_end": self.absolute_end,
             "data_start": self.data_start,
             "model_file_digest": self.model_file_digest,
+            "element_bits": self.element_bits,
             "element_width": self.element_width,
             "byte_length": self.byte_length,
             "element_count": self.element_count,
@@ -356,8 +366,10 @@ class SafetensorsHeader:
             offsets = raw_descriptor["data_offsets"]
             if type(dtype) is not str or not dtype:
                 raise ModelGroundRefused(f"tensor {name!r} dtype must be a non-empty string")
-            if not isinstance(shape_raw, list):
-                raise ModelGroundRefused(f"tensor {name!r} shape must be an array")
+            if not isinstance(shape_raw, list) or len(shape_raw) > MAX_TENSOR_RANK:
+                raise ModelGroundRefused(
+                    f"tensor {name!r} shape must be an array with at most {MAX_TENSOR_RANK} dimensions"
+                )
             shape = tuple(_strict_nonnegative_int(value, f"tensor {name!r} dimension") for value in shape_raw)
             if not isinstance(offsets, list) or len(offsets) != 2:
                 raise ModelGroundRefused(f"tensor {name!r} data_offsets must contain [start, end]")
