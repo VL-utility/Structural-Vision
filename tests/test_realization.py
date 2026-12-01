@@ -122,6 +122,16 @@ class CostOnlyRealizer:
     def verify(self, request: RealizationRequest, response: RealizationResponse) -> bool:
         return True
 
+    def checkpoint(self):
+        return {"realizer_digest": self.spec.digest, "state": "stateless"}
+
+    def validate_checkpoint(self, snapshot):
+        return snapshot == {"realizer_digest": self.spec.digest, "state": "stateless"}
+
+    def restore(self, snapshot):
+        if not self.validate_checkpoint(snapshot):
+            raise ValueError("checkpoint identity mismatch")
+
 
 def test_registry_preserves_pareto_options_and_uses_explicit_preference():
     request = replace(request_for(), operation="test.operation.v1")
@@ -204,3 +214,51 @@ def test_request_binds_source_and_intention_identity():
             intention=request.intention,
         )
     assert request.digest != replace(request, operation="other.operation").digest
+
+
+def test_realizer_registry_checkpoint_is_identity_bound_and_recoverable():
+    registry = RealizerRegistry()
+    realizer = PythonFiniteObserverRealizer()
+    registry.register(realizer)
+    checkpoint = registry.checkpoint()
+    registry.restore(checkpoint)
+
+    altered = {**checkpoint, "checkpoint_digest": "0" * 64}
+    with pytest.raises(RealizationError, match="digest mismatch"):
+        registry.restore(altered)
+
+
+def test_registry_validates_all_backend_checkpoints_before_restoring_any():
+    class CountingRealizer(CostOnlyRealizer):
+        def __init__(self, name, costs, *, accept=True):
+            super().__init__(name, costs)
+            self.accept = accept
+            self.restore_calls = 0
+
+        def validate_checkpoint(self, snapshot):
+            return self.accept and snapshot == {
+                "realizer_digest": self.spec.digest,
+                "state": "stateless",
+            }
+
+        def restore(self, snapshot):
+            if not self.validate_checkpoint(snapshot):
+                raise ValueError("checkpoint rejected")
+            self.restore_calls += 1
+
+        def checkpoint(self):
+            return {
+                "realizer_digest": self.spec.digest,
+                "state": "stateless",
+            }
+
+    registry = RealizerRegistry()
+    first = CountingRealizer("first", ResourceVector(), accept=True)
+    second = CountingRealizer("second", ResourceVector(), accept=False)
+    registry.register(first)
+    registry.register(second)
+    checkpoint = registry.checkpoint()
+    with pytest.raises(RealizationError, match="rejected its checkpoint"):
+        registry.restore(checkpoint)
+    assert first.restore_calls == 0
+    assert second.restore_calls == 0
