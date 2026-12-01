@@ -180,9 +180,12 @@ Use VL-I as the model-domain research source and VL-64/E-CPU/The Virtual Layer a
 - [x] Add row-tiled F32 linear execution: stream one bounded weight row at a time; candidate uses `math.fsum` over binary64 products, while the independent verifier computes exact dyadic-rational dot products and rounds once to binary32 ties-to-even.
 - [ ] Add qualified numerical model realizers for additional dtypes and operators, with independent reference comparisons.
 - [x] Add typed recurrent, KV-cache, attention-cache, convolution, and hidden-intermediate state tensors as immutable CAS-page-backed snapshots.
-- [x] Bind state payload, input-prefix identity, model/graph Ground, realizer receipt, position, and parent snapshot into the memory contract.
+- [x] Bind state payload, input-prefix identity, model/graph Ground, realizer receipt, position, parent snapshot, and immutable runtime cursor into the memory contract.
 - [x] Add compare-and-swap sequence revisions, restart restoration, page-by-page digest verification, and bounded state range/chunk reads.
-- [ ] Add model-specific causal transition capture and independent replay parity for actual trained runtime states.
+- [x] Add an optional VL-I Qwen selected-head adapter that stores native convolution/recurrent tensors, native checkpoint digest, head ID, position, genesis, and causal chain.
+- [x] Add protocol-fixture resume parity: compare the next native observation and complete next-state checkpoint after a Structural Memory restart.
+- [ ] Run the adapter against the actual pinned VL-I/VL-64 Qwen trained-weight source and independently initialized qualified navigators.
+- [ ] Extend the actual Qwen integration from one selected Gated DeltaNet head to all 48 heads, the complete layer/FFN, and full model logits/generation.
 - [ ] Add trained-result memory scoped by model, source bytes, input, intention, precision, and output contract.
 - [ ] Add observer-relative neural future quotients with finite action alphabets and declared horizon.
 - [ ] Add description-native generative Grounds as a distinct experiment family from source-checkpoint fidelity.
@@ -192,12 +195,11 @@ Use VL-I as the model-domain research source and VL-64/E-CPU/The Virtual Layer a
 
 **M6-B implementation:** `neural_graph.py`, `tests/test_neural_graph.py`, `docs/neural-graphs.md`, and `examples/neural_graph.py`.
 
-**M6-C implementation:** `tensor_stream.py`, `f32_linear.py`, `tests/test_tensor_stream.py`, `tests/test_f32_linear.py`, `docs/tensor-streams.md`, `docs/f32-linear.md`, and `examples/f32_linear.py`. The realizer streams arbitrarily larger row-major weight matrices while bounding input, row, bias, and output working windows. Wider vectors, multi-axis tiling, other dtypes/operators, and general neural execution remain open.
+**M6-C implementation:** `tensor_stream.py`, `f32_linear.py`, `tests/test_tensor_stream.py`, `tests/test_f32_linear.py`, `docs/tensor-streams.md`, `docs/f32-linear.md`, and `examples/f32_linear.py`. The realizer streams arbitrarily larger row-major weight matrices while bounding input, row, bias, and output working windows.
 
-**M6-D storage implementation:** `model_state.py`, typed methods in `memory.py`, `tests/test_model_state.py`, `docs/model-state.md`, and `examples/model_state_roundtrip.py`. State bytes, receipt identity, and causal position lineage are durable; model-specific transition capture and resumed-output parity remain open.
+**M6-D implementation:** `model_state.py`, typed methods in `memory.py`, `tests/test_model_state.py`, `docs/model-state.md`, and `examples/model_state_roundtrip.py`. Snapshot v2 binds an immutable runtime cursor in addition to typed tensor pages, receipt, and causal parent lineage.
 
-**M6-D storage implementation:** `model_state.py`, the typed state methods in `memory.py`, `tests/test_model_state.py`, `docs/model-state.md`, and `examples/model_state_roundtrip.py`. The store preserves typed state bytes and lineage; model-specific causal transition correctness and resumed-output parity remain unimplemented.
-
+**M6-E implementation:** `integrations/vli_qwen.py`, `tests/test_vli_qwen_state_adapter.py`, and `docs/integrations/vli-qwen-state.md`. The deterministic protocol fixture verifies storage restart and next-step parity; actual pretrained-weight Qwen adapter parity remains a separate integration gate.
 ## M7 — Unified workbench and release discipline
 
 **Goal:** provide one Structural Vision interface for observing, interpreting, predicting, navigating, remembering, verifying, and realizing.
