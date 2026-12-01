@@ -392,3 +392,13 @@ def test_model_state_runtime_cursor_is_immutable_digest_bound_and_persistent(tmp
     restored = restored_memory.get_model_state(snapshot.memory_key)
     assert dict(restored.cursor) == cursor
     assert restored.digest == snapshot.digest
+
+
+def test_model_state_v2_refuses_snapshot_record_without_runtime_cursor(tmp_path):
+    memory = PersistentStructuralMemory(tmp_path / "memory")
+    model, graph = model_and_graph()
+    snapshot, _, _, _ = capture_state(memory, model, graph, position=0)
+    legacy_shape = snapshot.to_record()
+    legacy_shape.pop("cursor", None)
+    with pytest.raises(ModelStateRefused, match="fields are invalid"):
+        ModelStateSnapshot.from_dict(legacy_shape)
