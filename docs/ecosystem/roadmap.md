@@ -21,13 +21,13 @@ Deliverables: [Source inventory](source-inventory.md), [Architecture](architectu
 
 Deliver:
 
-- [ ] Add immutable `SourceRef`, `RepresentationRef`, and `GroundRef` identities with canonical serialization and domain-separated digests.
-- [ ] Add a validated `GroundSpec` matching the shared eight-part contract.
-- [ ] Add a typed `LensSpec` and `TranslationContract` for source-to-representation mappings.
-- [ ] Add `ObserverIntention` with projection, action alphabet, coordinate domain, horizon, cost ceiling, and authority requirements.
-- [ ] Add typed epistemic outcomes and multidimensional `ResourceVector`.
-- [ ] Add versioned `ObservationReceipt` that binds source, Ground, intention, result, evidence scope, witnesses, and realizer.
-- [ ] Keep the existing `Observation` and adapter API stable while introducing the Ground layer above it.
+- [x] Add immutable `SourceRef`, `RepresentationRef`, and `GroundRef` identities with canonical serialization and domain-separated digests.
+- [x] Add a validated `GroundSpec` matching the shared eight-part contract.
+- [x] Add typed `LensSpec` declarations; paired source/target translation execution is an M5 realizer contract.
+- [x] Add `ObserverIntention` with projection, action alphabet, coordinate domain, horizon, cost ceiling, and authority requirements.
+- [x] Add typed epistemic outcomes and multidimensional `ResourceVector`.
+- [x] Add versioned `ObservationReceipt` that binds source, Ground, intention, result, evidence scope, witnesses, and realizer.
+- [x] Keep the existing `Observation` and adapter API stable while introducing the Ground layer above it.
 
 **Acceptance tests**
 
@@ -44,13 +44,13 @@ Deliver:
 
 Prioritize the portable `DataGround` and lens work from E-CPU and The Virtual Layer.
 
-- [ ] Add a raw-byte Ground over `(Z/256Z)^n` with a bounded window and exact source digest.
-- [ ] Add declared lenses for opaque bytes, unsigned integers, UTF-8, exact rational JSON, and IPv4 datagrams.
-- [ ] Add round-trip and observation-equivalence contracts for each lens.
+- [x] Add a raw-byte Ground over `(Z/256Z)^n` with a bounded window and exact source digest.
+- [x] Add declared lenses for opaque bytes, unsigned integers, UTF-8, exact rational JSON, and IPv4 datagrams.
+- [x] Add round-trip and observation-equivalence contracts for each lens.
 - [ ] Unify range-based data access with the existing provenance model.
 - [ ] Add tensor and Safetensors header/range adapters from the model research.
 - [ ] Add model architecture and neural operator graph adapters as separately typed views.
-- [ ] Add conversion from each source-specific `Observation` into a source-linked Ground seed.
+- [x] Add conversion from byte `Observation` into a source-linked DataGround view.
 
 **Acceptance tests**
 
@@ -87,30 +87,38 @@ Additional domain libraries—projective geometry, Hodge structures, sheaves, sy
 - Finite-horizon evidence remains distinct from all-horizon or infinite claims.
 - Every result includes arithmetic, preparation, verification, and memory costs.
 
+**M1 delivered:** all Python contract types and identity tests are merged. Cross-language serialization vectors and paired translation execution are scheduled with M5.
+
+**M2 delivered in the first vertical slice:** bounded raw-byte Grounds, five typed lenses, source-linked byte observations, rational JSON, and exact lens tests are merged. Remote tensor/Safetensors acquisition and model graph lenses remain scheduled with M6.
+
+**M3 delivered in its first exact domain:** finite future-observation quotient, shortest distinguishing words, replay verification, and Lean preservation/action-sufficiency theorem library are merged. Affine observer quotients, rational Hankel realization, counterexample-guided refinement, and active measurement remain next.
+
 ## M4 — Structural memory and replay
 
 **Goal:** give observations, Grounds, learned descriptions, and accepted results a durable, revisioned history.
 
 Converge E-CPU Structural Memory and The Virtual Layer's persistent storage mechanisms into one chosen authority.
 
-- [ ] Select the canonical page store, content-addressed object format, and journal encoding.
-- [ ] Store immutable Ground specs, certificates, observation receipts, and experiment artifacts.
-- [ ] Add append-only event journaling, atomic checkpoints, immutable revisions, and explicit parent links.
-- [ ] Add CAS admission and stale-revision protection.
-- [ ] Add deterministic restore and replay across process restart.
+- [x] Select the canonical page store, content-addressed object format, and journal encoding.
+- [x] Store immutable Ground specs and observation receipts through typed memory helpers.
+- [x] Add append-only event journaling, atomic checkpoints, immutable revisions, and explicit parent links.
+- [x] Add compare-and-swap revision updates and stale-head protection.
+- [x] Add deterministic restore and full journal replay across process restart.
 - [ ] Add migration readers for predecessor Structural Memory and page-store formats.
-- [ ] Make cache admission depend on source identity, pure transition contract, observer intention, and evidence scope.
+- [x] Make deterministic cache admission depend on source, representation, Ground, intention, realizer, operation contract, and evidence scope.
 
 **Acceptance tests**
 
-- Crash at every write/commit boundary and verify deterministic recovery.
-- Checkpoint/restore equivalence with uninterrupted execution.
-- Journal hash-chain integrity and tamper rejection.
-- Immutable revisions and parent lineage.
-- CAS conflict and stale-write refusal.
-- Content-addressed page corruption and range substitution rejection.
-- Cached result reused only under an identical source, intention, Ground, and realizer contract.
-- Memory and I/O costs are included in operation receipts.
+- [ ] Inject crashes at every page/object/journal/checkpoint boundary and verify deterministic recovery.
+- [x] Checkpoint/restore equivalence with uninterrupted execution.
+- [x] Journal hash-chain integrity and tamper rejection.
+- [x] Immutable revisions and parent lineage.
+- [x] CAS conflict and stale-write refusal.
+- [x] Content-addressed page corruption, manifest-length, and range checks.
+- [x] Cached result reused only under an identical source, representation, intention, Ground, realizer, operation contract, and evidence scope.
+- [ ] Full end-to-end operation receipts for memory bytes, disk I/O, and recovery work (page-level counters are present).
+
+**Implementation:** `storage.py`, `memory.py`, `cache.py`, and `tests/test_memory.py`. See [Durable structural memory](../memory.md).
 
 ## M5 — Realization and execution backends
 

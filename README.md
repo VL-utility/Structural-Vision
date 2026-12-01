@@ -150,6 +150,12 @@ See [DataGround and exact finite observers](docs/data-ground.md) and run:
 python examples/finite_observer.py
 ```
 
+## Durable structural memory
+
+Ground specifications, observation receipts, and deterministic results can be stored as immutable content-addressed revisions. Source bytes are held in verified 4 KiB CAS pages with range reads; an append-only hash-chained journal controls revision history and checkpoints are checked against their journal prefix. Cache admission binds the exact source, representation, Ground, intention, realizer, operation contract, and evidence scope.
+
+See [Durable structural memory](docs/memory.md).
+
 ## First observation
 
 Inspect a local file from the command line:
@@ -260,7 +266,7 @@ The repository is organized around open questions:
 src/structural_vision/
   adapters/       Modality-specific observation adapters
   models.py       Observation, unit, relationship, and result contracts
-  contracts/      Source, representation, Ground, intention, and receipt contracts\n  data_ground.py  Finite byte Grounds and declared structural lenses\n  finite_observer.py  Source-bound finite Ground and exact observer workflow
+  contracts/      Source, representation, Ground, intention, and receipt contracts\n  data_ground.py  Finite byte Grounds and declared structural lenses\n  finite_observer.py  Source-bound finite Ground and exact observer workflow\n  storage.py      Content-addressed pages and range reads\n  memory.py       Immutable revisions, journal, checkpoints, and recovery\n  cache.py        Pure deterministic observer-result cache
   latent.py       Deterministic latent-field baseline
   prediction.py  Contextual prediction and residuals
   streaming.py   Incremental predict-before-update observer
@@ -271,7 +277,7 @@ src/structural_vision/
 tests/            Contract, adapter, and engine tests
 examples/         Small reproducible examples
 benchmarks/       Informational batch-versus-stream benchmark
-docs/             Architecture, DataGround, contracts, ecosystem roadmap, research notes, and SVG
+docs/             Architecture, DataGround, durable memory, contracts, ecosystem roadmap, and SVG
 .github/workflows/ Continuous integration
 ```
 
@@ -303,6 +309,6 @@ The implementation should evolve through small, reviewable steps:
 
 
 
-**Version:** 0.0.3 · **Research program:** structural perception through predictive observation
+**Version:** 0.0.4 · **Research program:** structural perception through predictive observation
 
 This project investigates perception as an internal observer that continuously builds, predicts, and refines structure from information.

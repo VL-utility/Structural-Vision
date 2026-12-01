@@ -31,6 +31,25 @@ from .data_ground import (
     LensView,
     build_ipv4_datagram,
 )
+from .cache import (
+    CacheIdentity,
+    admit_cached_receipt,
+    get_cached_receipt,
+)
+from .memory import (
+    MemoryAdmissionError,
+    MemoryConflict,
+    MemoryErrorBase,
+    MemoryIntegrityError,
+    MemoryRevision,
+    PersistentStructuralMemory,
+)
+from .storage import (
+    BlobRef,
+    ContentAddressedPageStore,
+    StorageError,
+    StorageIntegrityError,
+)
 from .engine import InspectionResult, StructuralVision
 from .finite_observer import (
     FINITE_GROUND_SCHEMA,
@@ -48,6 +67,19 @@ from .streaming import LatencyBreakdown, OnlineObserver, StreamRoute, StreamStep
 
 __all__ = [
     "BytesAdapter",
+    "BlobRef",
+    "CacheIdentity",
+    "ContentAddressedPageStore",
+    "MemoryAdmissionError",
+    "MemoryConflict",
+    "MemoryErrorBase",
+    "MemoryIntegrityError",
+    "MemoryRevision",
+    "PersistentStructuralMemory",
+    "StorageError",
+    "StorageIntegrityError",
+    "admit_cached_receipt",
+    "get_cached_receipt",
     "ContractError",
     "DataGround",
     "DataGroundEnvelope",
@@ -91,4 +123,4 @@ __all__ = [
     "observe_payload",
 ]
 
-__version__ = "0.0.3"
+__version__ = "0.0.4"
