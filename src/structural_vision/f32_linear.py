@@ -388,7 +388,7 @@ class F32LinearRealizer:
         self.plan = plan
         self._spec = RealizerSpec(
             "structural-vision.python-f32-linear-candidate",
-            "1",
+            "2",
             (F32_LINEAR_OPERATION,),
             numerical_semantics="binary64-fsum-candidate-then-binary32",
             evidence_tier="local",
@@ -525,7 +525,7 @@ class F32LinearVerifier:
         self._realizer_spec = realizer.spec
         self._spec = VerifierSpec(
             verifier_id="structural-vision.python-f32-linear-exact-rational-verifier",
-            revision="1",
+            revision="2",
             realizer_digest=realizer.spec.digest,
             capabilities=(F32_LINEAR_OPERATION,),
         )
