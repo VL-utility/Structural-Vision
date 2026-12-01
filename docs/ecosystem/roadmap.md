@@ -151,27 +151,36 @@ Converge E-CPU Structural Memory and The Virtual Layer's persistent storage mech
 
 **Goal:** apply the unified observer to model weights, neural graphs, causal state, and model behavior.
 
-Use VL-I as the domain research source and VL-64/E-CPU/The Virtual Layer as realization sources.
+Use VL-I as the model-domain research source and VL-64/E-CPU/The Virtual Layer as acquisition and realization sources.
 
-- [ ] Add model source identity, architecture identity, parameter-snapshot identity, and execution identity.
-- [ ] Add pinned model config, tokenizer, graph, tensor index, and bounded parameter-range adapters.
-- [ ] Add a neural operator graph Ground with explicit tensor dependencies and operator semantics.
+### M6-A — Pinned model files and tensor addressability
+
+- [x] Add model ID, immutable revision, model-file path, file-size, and partial header-capture identities.
+- [x] Parse bounded Safetensors headers with duplicate-key and malformed-JSON rejection.
+- [x] Build typed tensor descriptors with dtype, shape, relative offsets, absolute file coordinates, and model-file identity.
+- [x] Validate known dtype/shape byte sizes, range bounds, and tensor-range non-overlap.
+- [x] Keep unknown dtype ranges addressable while marking numerical interpretation unresolved.
+- [x] Convert supplied bounded tensor windows into verified-range DataGround objects.
+- [x] Persist ModelGroundSpec records and tensor windows through Structural Memory CAS pages.
+- [ ] Add migration/import adapters for pinned Hugging Face config, tokenizer, index, and multi-shard snapshot records.
+
+### M6-B — Neural architecture Grounds
+
+- [ ] Add a typed neural operator graph with node schemas, tensor dependencies, operator semantics, and explicit unsupported operators.
+- [ ] Add architecture-family contracts for dense, hybrid linear attention, MoE routing, and multimodal subgraphs.
+- [ ] Bind each graph to the matching model-file and tensor directory identities.
+- [ ] Add independently checked graph-lift and source-range evidence receipts.
+
+### M6-C — Numerical and causal realization
+
 - [ ] Add qualified numerical model realizers with independent reference comparisons.
-- [ ] Add causal-state and KV/recurrent-state page identities and checkpoint memory.
+- [ ] Add causal-state, KV, and recurrent-state page identities and checkpoint memory.
 - [ ] Add trained-result memory scoped by model, source bytes, input, intention, precision, and output contract.
 - [ ] Add observer-relative neural future quotients with finite action alphabets and declared horizon.
 - [ ] Add description-native generative Grounds as a distinct experiment family from source-checkpoint fidelity.
 - [ ] Measure generation quality, exactness, latency, memory, bytes read, arithmetic work, and recovery together.
 
-**Acceptance tests**
-
-- Source metadata and parameter bytes have independent provenance.
-- Missing parameter ranges remain explicit unresolved dependencies.
-- Model graph claims are checked against supported operator schemas.
-- Trained behavior is compared against a separate reference implementation.
-- Synthetic fixtures, partial operators, full-layer execution, and full-model execution receive distinct labels.
-- Cached trained results require exact identity matches.
-- Description-native behavior is tested on held-out intentions and compared with template/null baselines.
+**M6-A implementation:** `model_ground.py`, `memory.py`, `tests/test_model_ground.py`, `docs/model-grounds.md`, and `examples/model_ground.py`.
 
 ## M7 — Unified workbench and release discipline
 
