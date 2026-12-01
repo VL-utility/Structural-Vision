@@ -11,6 +11,7 @@ from .contracts import (
     ObserverIntention,
     ObservationReceipt,
     RealizerSpec,
+    RepresentationRef,
     SourceRef,
     canonical_digest,
 )
@@ -35,6 +36,7 @@ class CacheIdentity:
     intention_digest: str
     realizer_digest: str
     operation_digest: str
+    representation_digest: str
     evidence_scope: str
 
     SCHEMA = "structural-vision.cache-identity.v1"
@@ -46,6 +48,7 @@ class CacheIdentity:
             "intention_digest",
             "realizer_digest",
             "operation_digest",
+            "representation_digest",
         ):
             require_digest(getattr(self, name), name)
         if type(self.evidence_scope) is not str or not self.evidence_scope.strip():
@@ -73,6 +76,7 @@ class CacheIdentity:
             ground_digest=receipt.ground.digest,
             intention_digest=receipt.intention.digest,
             realizer_digest=receipt.realizer.digest,
+            representation_digest=receipt.representation.digest,
             operation_digest=canonical_digest(
                 "structural-vision.cache-operation.v1", operation_contract
             ),
@@ -86,6 +90,7 @@ class CacheIdentity:
             "ground_digest": self.ground_digest,
             "intention_digest": self.intention_digest,
             "realizer_digest": self.realizer_digest,
+            "representation_digest": self.representation_digest,
             "operation_digest": self.operation_digest,
             "evidence_scope": self.evidence_scope,
         }
@@ -161,11 +166,15 @@ def get_cached_receipt(
     realizer = receipt.get("realizer")
     if not all(isinstance(item, dict) for item in (source, ground, intention, realizer)):
         raise MemoryIntegrityError("cached receipt is missing contract identities")
+    representation = receipt.get("representation")
+    if not isinstance(representation, dict):
+        raise MemoryIntegrityError("cached receipt is missing representation identity")
     actual = {
         "source_digest": canonical_digest(SourceRef.SCHEMA, source),
         "ground_digest": canonical_digest(GroundRef.SCHEMA, ground),
         "intention_digest": canonical_digest(ObserverIntention.SCHEMA, intention),
         "realizer_digest": canonical_digest(RealizerSpec.SCHEMA, realizer),
+        "representation_digest": canonical_digest(RepresentationRef.SCHEMA, representation),
     }
     for name, digest in actual.items():
         if digest != getattr(identity, name):
