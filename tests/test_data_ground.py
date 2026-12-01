@@ -250,3 +250,48 @@ def test_finite_ground_declarations_are_immutable_after_admission():
     with pytest.raises(TypeError):
         result.quotient_payload["state_count"] = 99
     assert result.state_count == 2
+
+
+def test_verified_range_locator_must_match_observed_window_length():
+    from structural_vision.contracts import ContractError, SourceRef
+
+    raw = b"1234"
+    source = SourceRef.from_bytes(
+        raw,
+        source_id="remote-object",
+        revision="object-rev",
+        scope=SourceScope.VERIFIED_RANGE,
+        locator={"byte_start": 10, "byte_end": 14},
+    )
+    assert DataGround(raw, source).source.digest == source.digest
+
+    mismatched = SourceRef.from_bytes(
+        raw,
+        source_id="remote-object",
+        revision="object-rev",
+        scope=SourceScope.VERIFIED_RANGE,
+        locator={"byte_start": 10, "byte_end": 15},
+    )
+    with pytest.raises(DataGroundRefused, match="locator length"):
+        DataGround(raw, mismatched)
+
+
+def test_candidate_lens_request_is_validated_as_a_contract():
+    ground = DataGround.from_bytes(b"123")
+    with pytest.raises(DataGroundRefused, match="unique"):
+        ground.candidate_views(("opaque", "opaque"))
+    with pytest.raises(DataGroundRefused, match="unsupported lens"):
+        ground.candidate_views(("opaque", "guess"))
+    with pytest.raises(DataGroundRefused, match="sequence"):
+        ground.candidate_views("opaque")
+
+
+def test_data_ground_observation_window_size_is_bounded():
+    ground = DataGround.from_bytes(b"123")
+    with pytest.raises(DataGroundRefused, match="window_size"):
+        ground.to_observation(window_size=MAX_WINDOW + 1)
+
+
+def test_ipv4_builder_requires_immutable_payload_bytes():
+    with pytest.raises(DataGroundRefused, match="immutable bytes"):
+        build_ipv4_datagram(bytearray(b"payload"))
