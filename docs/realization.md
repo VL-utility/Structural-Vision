@@ -30,7 +30,7 @@ A realizer returns evidence and measurements for the operation. It does not supp
 
 A separate `RealizerVerifier` has a VerifierSpec bound to one exact RealizerSpec digest. It declares the operations it verifies, decides whether the request/backend pair is within its verification contract, independently verifies the response, and implements its own checkpoint/restore protocol.
 
-A response binds the request digest, realizer identity, output payload, output-digest domain, measured resources, and ObservationReceipt. The constructor verifies the output digest and receipt identity.
+A response binds the request digest, realizer identity, output payload, output-digest domain, measured resources, and ObservationReceipt. Its `verify()` method checks payload/receipt integrity; semantic correctness is evaluated by the separately registered verifier.
 
 ### RealizerRegistry
 
