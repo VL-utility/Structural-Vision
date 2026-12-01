@@ -130,6 +130,12 @@ python benchmarks/bench_stream.py --units 512 --repeats 5
 
 This local microbenchmark supports same-host comparisons. Run it on the same host and interpreter when comparing revisions.
 
+## Shared Ground and evidence contracts
+
+The companion research is being integrated through a canonical contract layer: immutable source and representation identities, versioned Grounds, declared interpretation lenses, observer intentions, multidimensional resource budgets, realizer identities, and evidence-bearing observation receipts.
+
+See [Canonical contracts](docs/contracts.md) and the [ecosystem programme](docs/ecosystem/README.md).
+
 ## First observation
 
 Inspect a local file from the command line:
@@ -240,6 +246,7 @@ The repository is organized around open questions:
 src/structural_vision/
   adapters/       Modality-specific observation adapters
   models.py       Observation, unit, relationship, and result contracts
+  contracts/      Source, representation, Ground, intention, and receipt contracts
   latent.py       Deterministic latent-field baseline
   prediction.py  Contextual prediction and residuals
   streaming.py   Incremental predict-before-update observer
@@ -250,7 +257,7 @@ src/structural_vision/
 tests/            Contract, adapter, and engine tests
 examples/         Small reproducible examples
 benchmarks/       Informational batch-versus-stream benchmark
-docs/             Architecture, limitations, roadmap, research notes, and SVG
+docs/             Architecture, contracts, ecosystem roadmap, research notes, and SVG
 .github/workflows/ Continuous integration
 ```
 
