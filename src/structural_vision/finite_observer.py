@@ -18,9 +18,9 @@ from .contracts import (
     ResourceVector,
     canonical_bytes,
     canonical_digest,
-    freeze_mapping,
 )
 from .data_ground import DataGround, DataLens, LensView, _value_json
+from .contracts.canonical import freeze_mapping
 from .models import Observation
 from .quotient import (
     FiniteObservationSystem,
