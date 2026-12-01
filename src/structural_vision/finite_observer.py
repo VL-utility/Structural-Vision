@@ -18,8 +18,8 @@ from .contracts import (
     ResourceVector,
     canonical_bytes,
     canonical_digest,
-    thaw_json,
 )
+from .contracts.canonical import thaw_json
 from .data_ground import MAX_WINDOW, DataGround, DataLens, LensView, _value_json
 from .contracts.canonical import freeze_mapping
 from .models import Observation
