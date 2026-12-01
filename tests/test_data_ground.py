@@ -253,7 +253,7 @@ def test_finite_ground_declarations_are_immutable_after_admission():
 
 
 def test_verified_range_locator_must_match_observed_window_length():
-    from structural_vision.contracts import ContractError, SourceRef
+    from structural_vision.contracts import SourceRef
 
     raw = b"1234"
     source = SourceRef.from_bytes(
