@@ -81,6 +81,12 @@ from .quotient import (
     FutureObservationQuotient,
     minimize_future_observer,
 )
+from .tensor_stream import (
+    TENSOR_STREAM_SCHEMA,
+    TensorStreamRefused,
+    TensorWindowStream,
+    assemble_tensor_windows,
+)
 from .streaming import LatencyBreakdown, OnlineObserver, StreamRoute, StreamStep
 from .realization import (
     DEFAULT_COST_PREFERENCE,
@@ -182,9 +188,13 @@ __all__ = [
     "StructuralVision",
     "TableAdapter",
     "TextAdapter",
+    "TENSOR_STREAM_SCHEMA",
+    "TensorStreamRefused",
+    "TensorWindowStream",
+    "assemble_tensor_windows",
     "build_ipv4_datagram",
     "minimize_future_observer",
     "observe_payload",
 ]
 
-__version__ = "0.0.7"
+__version__ = "0.0.8"
