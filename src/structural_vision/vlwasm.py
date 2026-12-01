@@ -59,7 +59,7 @@ class VLWasmRule90Realizer:
         try:
             binary = path.read_bytes()
             engine = wasmtime.Engine()
-            module = wasmtime.Module.from_file(engine, str(path))
+            module = wasmtime.Module(engine, binary)
             imports = tuple(module.imports)
             if imports:
                 names = ", ".join(
