@@ -158,17 +158,17 @@ Use VL-I as the model-domain research source and VL-64/E-CPU/The Virtual Layer a
 - [x] Add model ID, immutable revision, model-file path, file-size, and partial header-capture identities.
 - [x] Parse bounded Safetensors headers with duplicate-key and malformed-JSON rejection.
 - [x] Build typed tensor descriptors with dtype, shape, relative offsets, absolute file coordinates, and model-file identity.
-- [x] Validate known dtype/shape byte sizes, range bounds, and tensor-range non-overlap.
+- [x] Validate known dtype/shape bit sizes, byte alignment, range bounds, non-overlap, and full buffer coverage.
 - [x] Keep unknown dtype ranges addressable while marking numerical interpretation unresolved.
-- [x] Convert supplied bounded tensor windows into verified-range DataGround objects.
+- [x] Convert supplied bounded tensor windows into `OBSERVED_RANGE` DataGround objects; verified-range scope is reserved for acquisitions with inclusion/authenticity evidence.
 - [x] Persist ModelGroundSpec records and tensor windows through Structural Memory CAS pages.
 - [ ] Add migration/import adapters for pinned Hugging Face config, tokenizer, index, and multi-shard snapshot records.
 
 ### M6-B — Neural architecture Grounds
 
-- [ ] Add a typed neural operator graph with node schemas, tensor dependencies, operator semantics, and explicit unsupported operators.
+- [x] Add a typed neural operator graph with node schemas, tensor dependencies, operator semantics, and explicit unresolved operators.
 - [ ] Add architecture-family contracts for dense, hybrid linear attention, MoE routing, and multimodal subgraphs.
-- [ ] Bind each graph to the matching model-file and tensor directory identities.
+- [x] Bind each graph to the matching ModelGround v2 file and actual tensor descriptor identities.
 - [ ] Add independently checked graph-lift and source-range evidence receipts.
 
 ### M6-C — Numerical and causal realization
@@ -181,6 +181,8 @@ Use VL-I as the model-domain research source and VL-64/E-CPU/The Virtual Layer a
 - [ ] Measure generation quality, exactness, latency, memory, bytes read, arithmetic work, and recovery together.
 
 **M6-A implementation:** `model_ground.py`, `memory.py`, `tests/test_model_ground.py`, `docs/model-grounds.md`, and `examples/model_ground.py`.
+
+**M6-B implementation:** `neural_graph.py`, `tests/test_neural_graph.py`, `docs/neural-graphs.md`, and `examples/neural_graph.py`. Numerical operator execution and architecture-family schemas remain M6-C.
 
 ## M7 — Unified workbench and release discipline
 
