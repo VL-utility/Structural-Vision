@@ -27,24 +27,38 @@ TENSOR_SCHEMA = "structural-vision.tensor-descriptor.v1"
 MODEL_GROUND_SCHEMA = "structural-vision.model-ground-spec.v2"
 MAX_HEADER_BYTES = 16 * 1024 * 1024
 
-# Width in bytes for the scalar dtypes admitted by this parser.
-DTYPE_WIDTHS: dict[str, int] = {
-    "BOOL": 1,
-    "U8": 1,
-    "I8": 1,
-    "F8_E4M3": 1,
-    "F8_E5M2": 1,
-    "U16": 2,
-    "I16": 2,
-    "F16": 2,
-    "BF16": 2,
-    "U32": 4,
-    "I32": 4,
-    "F32": 4,
-    "U64": 8,
-    "I64": 8,
-    "F64": 8,
+# Bit widths supported by the current Safetensors reference dtype enum.
+# Sub-byte dtypes are represented in bits; they are not rounded up per element.
+DTYPE_BITS: dict[str, int] = {
+    "F4": 4,
+    "F6_E2M3": 6,
+    "F6_E3M2": 6,
+    "BOOL": 8,
+    "U8": 8,
+    "I8": 8,
+    "F8_E5M2": 8,
+    "F8_E4M3": 8,
+    "F8_E8M0": 8,
+    "F8_E4M3FNUZ": 8,
+    "F8_E5M2FNUZ": 8,
+    "I16": 16,
+    "U16": 16,
+    "F16": 16,
+    "BF16": 16,
+    "I32": 32,
+    "U32": 32,
+    "F32": 32,
+    "F64": 64,
+    "I64": 64,
+    "U64": 64,
+    "C64": 64,
 }
+DTYPE_WIDTHS: dict[str, int] = {
+    name: bits // 8
+    for name, bits in DTYPE_BITS.items()
+    if bits >= 8
+}
+MAX_FILE_SIZE = (1 << 48) - 1
 
 
 class ModelGroundRefused(ValueError):
@@ -280,7 +294,9 @@ class SafetensorsHeader:
     ) -> "SafetensorsHeader":
         if type(prefix) is not bytes or len(prefix) < 8:
             raise ModelGroundRefused("Safetensors prefix requires immutable bytes and an 8-byte length field")
-        if type(file_size) is not int or file_size < len(prefix):
+        if type(file_size) is not int or not 8 <= file_size <= MAX_FILE_SIZE:
+            raise ModelGroundRefused("declared model file size is outside the 48-bit format domain")
+        if file_size < len(prefix):
             raise ModelGroundRefused("declared model file size is smaller than observed prefix")
         header_length = int.from_bytes(prefix[:8], "little", signed=False)
         if not 2 <= header_length <= MAX_HEADER_BYTES:
@@ -288,7 +304,11 @@ class SafetensorsHeader:
         data_start = 8 + header_length
         if data_start > file_size or len(prefix) < data_start:
             raise ModelGroundRefused("observed prefix does not contain the complete declared Safetensors header")
+        if len(prefix) != data_start:
+            raise ModelGroundRefused("prefix must end exactly after the declared Safetensors header")
         header_bytes = prefix[8:data_start]
+        if not header_bytes.startswith(b"{"):
+            raise ModelGroundRefused("Safetensors JSON header must begin with '{'")
         raw_header = _strict_json_object(header_bytes)
         metadata_raw = raw_header.pop("__metadata__", {})
         if not isinstance(metadata_raw, dict):
@@ -345,7 +365,7 @@ class SafetensorsHeader:
             end = _strict_nonnegative_int(offsets[1], f"tensor {name!r} end")
             if end < start or data_start + end > file_size:
                 raise ModelGroundRefused(f"tensor {name!r} data range exceeds the declared model file")
-            width = DTYPE_WIDTHS.get(dtype)
+            element_bits = DTYPE_BITS.get(dtype)
             descriptor = TensorDescriptor(
                 name=name,
                 dtype=dtype,
@@ -356,14 +376,14 @@ class SafetensorsHeader:
                 absolute_end=data_start + end,
                 data_start=data_start,
                 model_file_digest=model_file.digest,
-                element_width=width,
+                element_bits=element_bits,
             )
-            if width is not None and descriptor.element_count * width != descriptor.byte_length:
+            if element_bits is not None and not descriptor.byte_size_verified_from_shape:
                 raise ModelGroundRefused(f"tensor {name!r} shape/dtype byte size differs from its range")
             intervals.append((start, end, name))
             descriptors[name] = descriptor
 
-        ordered_intervals = sorted(intervals)
+        ordered_intervals = sorted(intervals, key=lambda item: (item[0], item[1], item[2]))
         previous_end = 0
         previous_name = ""
         for start, end, name in ordered_intervals:
@@ -371,8 +391,17 @@ class SafetensorsHeader:
                 raise ModelGroundRefused(
                     f"tensor ranges overlap: {previous_name!r} and {name!r}"
                 )
+            if start > previous_end:
+                raise ModelGroundRefused(
+                    f"tensor data buffer contains an unindexed gap before {name!r}"
+                )
             previous_end = end
             previous_name = name
+        data_buffer_length = file_size - data_start
+        if previous_end != data_buffer_length:
+            raise ModelGroundRefused(
+                "tensor ranges do not cover the complete Safetensors data buffer"
+            )
 
         header_digest = canonical_digest(
             cls.SCHEMA,
@@ -414,7 +443,7 @@ class SafetensorsHeader:
                 data,
                 source_id=f"{self.model_file.model_id}:{self.model_file.file_path}:{name}",
                 revision=self.model_file.revision,
-                scope=SourceScope.VERIFIED_RANGE,
+                scope=SourceScope.OBSERVED_RANGE,
                 locator={
                     "byte_start": absolute_start,
                     "byte_end": absolute_end,
