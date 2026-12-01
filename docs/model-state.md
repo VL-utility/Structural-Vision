@@ -32,7 +32,7 @@ A `ModelStateSnapshot` binds:
 - parent snapshot digest and parent position;
 - an immutable model-specific runtime cursor for continuation metadata such as head ID, native position, causal chain, or source-index identity.
 
-A genesis snapshot has position zero and no parent. Each child must immediately follow its parent. The persistent memory key is scoped by model Ground, neural graph, sequence ID, and state kind.
+A genesis snapshot has position zero and no parent. Each child must immediately follow its parent. The persistent memory key is scoped by model Ground, neural graph, sequence ID, and state kind. Snapshot schema v2 adds the required cursor field; v1 snapshot records are not silently reinterpreted as v2.
 
 The state payload digest is computed from the exact typed tensor descriptors and their content-addressed BlobRefs. The capture receipt's output digest must equal that state payload digest. Its ObserverIntention must name the sequence, position, input prefix, model Ground, graph, tensor names, state payload digest, and exact runtime cursor. The cursor is immutable and contributes to the snapshot digest but is not confused with the tensor payload. The intention's subject must be the exact SourceRef for the input prefix.
 
