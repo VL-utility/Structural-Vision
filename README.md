@@ -188,6 +188,18 @@ See [Tensor window streams](docs/tensor-streams.md), [F32 linear realization](do
 python examples/f32_linear.py
 ```
 
+## Causal model-state memory
+
+Recurrent, KV-cache, attention-cache, convolution, and hidden-intermediate tensors can now be captured as typed page-backed snapshots. Each snapshot binds a pinned ModelGround, NeuralGraphSpec, input-prefix SourceRef, realizer receipt, position, and parent snapshot digest. The append-only journal enforces compare-and-swap sequence updates; restore verifies the receipt and each 4 KiB content-addressed page while exposing bounded tensor-range and chunk reads.
+
+The storage contract proves preservation of the captured bytes and their revision lineage. It does not by itself prove that a state is the correct output of a model transition; that requires a model-specific realizer and independent verifier.
+
+See [Causal model-state memory](docs/model-state.md) and run:
+
+```bash
+python examples/model_state_roundtrip.py
+```
+
 ## First observation
 
 Inspect a local file from the command line:
@@ -341,6 +353,6 @@ The implementation should evolve through small, reviewable steps:
 
 
 
-**Version:** 0.0.9 · **Research program:** structural perception through predictive observation
+**Version:** 0.0.10 · **Research program:** structural perception through predictive observation
 
 This project investigates perception as an internal observer that continuously builds, predicts, and refines structure from information.
