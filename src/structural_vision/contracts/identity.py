@@ -21,6 +21,7 @@ class SourceScope(StrEnum):
     COMPLETE_INLINE_BYTES = "complete-inline-bytes"
     COMPLETE_OBJECT = "complete-object"
     VERIFIED_RANGE = "verified-range"
+    OBSERVED_RANGE = "observed-range"
     PARTIAL_CAPTURE = "partial-capture"
     SYNTHETIC_FIXTURE = "synthetic-fixture"
 
@@ -59,8 +60,10 @@ class SourceRef:
             raise ContractError("locator.byte_end must be a non-negative integer")
         if start is not None and end is not None and end < start:
             raise ContractError("locator.byte_end must be greater than or equal to byte_start")
-        if self.scope is SourceScope.VERIFIED_RANGE and (start is None or end is None):
-            raise ContractError("verified-range sources require byte_start and byte_end")
+        if self.scope in {SourceScope.VERIFIED_RANGE, SourceScope.OBSERVED_RANGE} and (
+            start is None or end is None
+        ):
+            raise ContractError("range-scoped sources require byte_start and byte_end")
 
     @classmethod
     def from_bytes(
