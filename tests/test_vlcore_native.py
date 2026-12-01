@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from structural_vision.contracts import ResourceVector
 from structural_vision.contracts.canonical import thaw_json
 from structural_vision.data_ground import DataGround
 from structural_vision.realization import (
@@ -163,3 +164,23 @@ def test_native_rule90_rejects_missing_or_non_library_paths(tmp_path):
     not_a_library.write_text("not an ELF shared object", encoding="utf-8")
     with pytest.raises(VLCoreUnavailable, match="missing the required"):
         VLCoreNativeRule90Realizer(not_a_library)
+
+
+def test_estimated_resources_are_refused_before_native_kernel_invocation(
+    native_realizer, monkeypatch
+):
+    budget = ResourceVector(
+        latency_ns=30_000_000_000,
+        compute_ops=0,
+        memory_bytes=0,
+        bytes_read=65_536,
+        verification_ops=MAX_VERIFIER_CELL_STEPS,
+    )
+    request = make_rule90_request([1, 0, 0], 4, budget=budget)
+
+    def forbidden_native_call(*args):
+        pytest.fail("native kernel was called despite an infeasible resource estimate")
+
+    monkeypatch.setattr(native_realizer, "_navigate", forbidden_native_call)
+    with pytest.raises(RealizationError, match="resource estimate exceeds"):
+        native_realizer.execute(request)
