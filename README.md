@@ -53,6 +53,12 @@ flowchart TD
 
 Observation is a continuing loop. A system may inspect an object coarsely, identify an uncertain region, acquire a higher-resolution observation of that region, and revise its internal model.
 
+## Ecosystem integration
+
+Structural Vision is the flagship for the shared mathematical, observational, memory, and realization work across the VL research repositories. Its architecture composes their strongest utilities through common contracts while preserving source provenance and specialized implementations.
+
+The [Ecosystem programme](docs/ecosystem/README.md) contains the [source inventory](docs/ecosystem/source-inventory.md), [unified architecture](docs/ecosystem/architecture.md), [consolidation roadmap](docs/ecosystem/roadmap.md), and the governing [composition decision](docs/ecosystem/decisions/0001-compose-by-contract.md).
+
 ## Design principles
 
 1. **Observe before interpreting.** Acquisition and structural description should be distinguishable from semantic conclusions.
