@@ -90,6 +90,60 @@ print(report.response.receipt.output_digest)
 
 See `examples/realization.py` for a complete in-memory three-state system.
 
+## Optional Rust native Rule 90 adapter
+
+The initial native integration is deliberately scoped to one operation already
+exported by the pinned The Virtual Layer Rust crate:
+
+- C ABI symbol: `vl_rule90_navigate_u8`
+- operation: `rule90.navigate.periodic-ring.u8.v1`
+- boundary condition: a periodic finite ring
+- cell alphabet: exact bytes 0 and 1
+- step count: unsigned 64-bit integer
+- native algorithm: characteristic-two/Frobenius navigation in
+  `O(popcount(steps) * cell_count)`
+
+The adapter does not claim that `vl-core` implements the finite-observer
+quotient or the complete Structural Vision realizer surface. It binds one
+existing Rust kernel to a source-bound Rule 90 Ground and returns the ordinary
+`RealizationResponse` and `ObservationReceipt` contracts.
+
+Build the optional shared library from the pinned upstream commit
+`bbd1e4a113a2b4d5980012ff9b065ea9bcf5a179`:
+
+```bash
+git clone https://github.com/VL-utility/The-Virtual-Layer.git
+cd "The Virtual Layer"
+git checkout bbd1e4a113a2b4d5980012ff9b065ea9bcf5a179
+cargo test --release -p vl-core
+cargo build --release -p vl-core
+```
+
+Then point `VL_CORE_LIBRARY` to the resulting shared library
+(`target/release/libvl_core.so` on Linux, with the platform-specific library
+name on macOS or Windows). `VLCoreNativeRule90Realizer` checks the C ABI by
+calling the crate's SHA-256 symbol with a known sentinel. Its immutable
+`RealizerSpec` identity includes the SHA-256 digest of the loaded library.
+
+Register the native realizer with `PythonRule90Verifier` through
+`RealizerRegistry`. The verifier uses a separate, step-by-step Python Rule 90
+implementation and checks the complete output payload, source, Ground,
+intention, realizer and receipt identities. Its work is limited to two million
+cell-steps and also respects the intention's `verification_ops` budget. A
+request outside that bound is refused before native execution; this is a
+verification limit, not a limit of the Rust kernel.
+
+The realizer reports native-call latency and source payload bytes as measured
+resources. Kernel operation count and native working-buffer size are resource
+estimates used for preflight feasibility and are repeated as estimates in
+receipt metadata. Python object overhead, process high-water memory and
+physical device I/O are not claimed as measurements.
+
+The native conformance workflow builds the pinned Rust crate, runs its Rust
+tests, and then compares the C ABI result with the independent Python verifier.
+Ordinary Python CI runs the adapter's source validation tests and skips native
+integration cases unless `VL_CORE_LIBRARY` is configured.
+
 ## Backend integration path
 
 The protocol is designed for multiple implementations of the same operation contract:
