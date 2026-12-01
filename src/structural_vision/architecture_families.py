@@ -1,0 +1,659 @@
+"""Evidence-backed architecture-family contracts for typed neural DAGs.
+
+Family recognition is a structural assessment over a pinned ModelGround and
+NeuralGraphSpec. A family label in model metadata is a declaration, not proof.
+The assessment also requires graph-pattern evidence and preserves unresolved
+operator semantics.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from types import MappingProxyType
+from typing import Any
+
+from .contracts import ContractError, canonical_digest
+from .contracts.canonical import freeze_mapping, thaw_json
+from .model_ground import ModelGroundSpec
+from .neural_graph import NeuralGraphSpec, SEMANTICS_DECLARED, SEMANTICS_UNRESOLVED
+
+
+ARCHITECTURE_FAMILY_CONTRACT_SCHEMA = "structural-vision.architecture-family-contract.v1"
+ARCHITECTURE_FAMILY_ASSESSMENT_SCHEMA = "structural-vision.architecture-family-assessment.v1"
+ARCHITECTURE_FAMILY_CLASSIFICATION_SCHEMA = "structural-vision.architecture-family-classification.v1"
+ARCHITECTURE_FAMILY_CLAIM_FIELD = "architecture_family"
+
+ASSESSMENT_SUPPORTED = "supported"
+ASSESSMENT_PARTIAL = "partial"
+ASSESSMENT_CONFLICT = "conflict"
+ASSESSMENT_UNRESOLVED = "unresolved"
+
+CLASSIFICATION_SUPPORTED = "supported"
+CLASSIFICATION_AMBIGUOUS = "ambiguous"
+CLASSIFICATION_PARTIAL = "partial"
+CLASSIFICATION_CONFLICT = "conflict"
+CLASSIFICATION_UNRESOLVED = "unresolved"
+
+SUPPORTED_MODALITIES = ("audio", "image", "text", "video")
+
+
+class ArchitectureFamilyRefused(ValueError):
+    """An architecture-family contract or assessment is malformed."""
+
+
+def _require_text(value: Any, label: str) -> str:
+    if type(value) is not str or not value.strip():
+        raise ArchitectureFamilyRefused(f"{label} must be non-empty text")
+    return value
+
+
+def _require_digest(value: Any, label: str) -> str:
+    if type(value) is not str or len(value) != 64 or any(
+        character not in "0123456789abcdef" for character in value
+    ):
+        raise ArchitectureFamilyRefused(f"{label} must be a lowercase SHA-256 digest")
+    return value
+
+
+def _unique_text(values: Sequence[str], label: str) -> tuple[str, ...]:
+    if isinstance(values, (str, bytes)) or not isinstance(values, Sequence):
+        raise ArchitectureFamilyRefused(f"{label} must be a finite sequence of strings")
+    result = tuple(values)
+    if any(type(item) is not str or not item.strip() for item in result):
+        raise ArchitectureFamilyRefused(f"{label} must contain non-empty strings")
+    if len(result) != len(set(result)):
+        raise ArchitectureFamilyRefused(f"{label} entries must be unique")
+    return result
+
+
+@dataclass(frozen=True, slots=True)
+class ArchitectureNodeRequirement:
+    """One graph-pattern requirement expressed as exact operation and attribute evidence."""
+
+    requirement_id: str
+    operation_aliases: tuple[str, ...]
+    minimum_matches: int = 1
+    distinct_attribute: str | None = None
+    minimum_distinct_values: int = 0
+    require_graph_input_edge: bool = False
+
+    SCHEMA = "structural-vision.architecture-node-requirement.v1"
+
+    def __post_init__(self) -> None:
+        _require_text(self.requirement_id, "requirement_id")
+        aliases = _unique_text(self.operation_aliases, "operation_aliases")
+        if not aliases:
+            raise ArchitectureFamilyRefused("operation_aliases cannot be empty")
+        if any(alias != alias.strip().lower() for alias in aliases):
+            raise ArchitectureFamilyRefused("operation aliases must be canonical lowercase labels")
+        if type(self.minimum_matches) is not int or self.minimum_matches < 1:
+            raise ArchitectureFamilyRefused("minimum_matches must be a positive integer")
+        if self.distinct_attribute is not None:
+            _require_text(self.distinct_attribute, "distinct_attribute")
+            if type(self.minimum_distinct_values) is not int or self.minimum_distinct_values < 1:
+                raise ArchitectureFamilyRefused(
+                    "minimum_distinct_values must be positive when distinct_attribute is set"
+                )
+        elif self.minimum_distinct_values != 0:
+            raise ArchitectureFamilyRefused(
+                "minimum_distinct_values requires a distinct_attribute"
+            )
+        if type(self.require_graph_input_edge) is not bool:
+            raise ArchitectureFamilyRefused("require_graph_input_edge must be boolean")
+        object.__setattr__(self, "operation_aliases", aliases)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "schema": self.SCHEMA,
+            "requirement_id": self.requirement_id,
+            "operation_aliases": list(self.operation_aliases),
+            "minimum_matches": self.minimum_matches,
+            "distinct_attribute": self.distinct_attribute,
+            "minimum_distinct_values": self.minimum_distinct_values,
+            "require_graph_input_edge": self.require_graph_input_edge,
+        }
+
+    @property
+    def digest(self) -> str:
+        return canonical_digest(self.SCHEMA, self.to_dict())
+
+
+@dataclass(frozen=True, slots=True)
+class ArchitectureFamilyContract:
+    """Versioned structural criteria for one named architecture family."""
+
+    family_id: str
+    revision: str
+    config_claims: tuple[str, ...]
+    requirements: tuple[ArchitectureNodeRequirement, ...]
+    description: str
+    claim_field: str = ARCHITECTURE_FAMILY_CLAIM_FIELD
+
+    SCHEMA = ARCHITECTURE_FAMILY_CONTRACT_SCHEMA
+
+    def __post_init__(self) -> None:
+        _require_text(self.family_id, "family_id")
+        _require_text(self.revision, "revision")
+        _require_text(self.description, "description")
+        _require_text(self.claim_field, "claim_field")
+        claims = _unique_text(self.config_claims, "config_claims")
+        if not claims:
+            raise ArchitectureFamilyRefused("config_claims cannot be empty")
+        if any(claim != claim.strip().lower() for claim in claims):
+            raise ArchitectureFamilyRefused("config claims must be canonical lowercase labels")
+        requirements = tuple(self.requirements)
+        if not requirements or any(
+            not isinstance(item, ArchitectureNodeRequirement)
+            for item in requirements
+        ):
+            raise ArchitectureFamilyRefused(
+                "family contracts require ArchitectureNodeRequirement objects"
+            )
+        ids = tuple(item.requirement_id for item in requirements)
+        if len(ids) != len(set(ids)):
+            raise ArchitectureFamilyRefused("family requirement IDs must be unique")
+        object.__setattr__(self, "config_claims", claims)
+        object.__setattr__(self, "requirements", requirements)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "schema": self.SCHEMA,
+            "family_id": self.family_id,
+            "revision": self.revision,
+            "config_claims": list(self.config_claims),
+            "requirements": [item.to_dict() for item in self.requirements],
+            "description": self.description,
+            "claim_field": self.claim_field,
+        }
+
+    @property
+    def digest(self) -> str:
+        return canonical_digest(self.SCHEMA, self.to_dict())
+
+
+@dataclass(frozen=True, slots=True)
+class ArchitectureFamilyAssessment:
+    """Digest-bound structural evidence for one family contract and graph."""
+
+    family_id: str
+    contract_digest: str
+    model_id: str
+    model_revision: str
+    model_ground_digest: str
+    graph_digest: str
+    architecture_claim: str | None
+    claim_valid: bool
+    status: str
+    matched_requirements: Mapping[str, tuple[str, ...]]
+    missing_requirements: tuple[str, ...]
+    matched_unresolved_node_ids: tuple[str, ...]
+    conflict_reasons: tuple[str, ...]
+    assessment_digest: str = ""
+
+    SCHEMA = ARCHITECTURE_FAMILY_ASSESSMENT_SCHEMA
+
+    def __post_init__(self) -> None:
+        for value, label in (
+            (self.family_id, "family_id"),
+            (self.model_id, "model_id"),
+            (self.model_revision, "model_revision"),
+            (self.status, "status"),
+        ):
+            _require_text(value, label)
+        _require_digest(self.contract_digest, "contract_digest")
+        _require_digest(self.model_ground_digest, "model_ground_digest")
+        _require_digest(self.graph_digest, "graph_digest")
+        if self.architecture_claim is not None:
+            _require_text(self.architecture_claim, "architecture_claim")
+        if type(self.claim_valid) is not bool:
+            raise ArchitectureFamilyRefused("claim_valid must be boolean")
+        if self.status not in {
+            ASSESSMENT_SUPPORTED,
+            ASSESSMENT_PARTIAL,
+            ASSESSMENT_CONFLICT,
+            ASSESSMENT_UNRESOLVED,
+        }:
+            raise ArchitectureFamilyRefused("architecture assessment status is invalid")
+        matched = dict(self.matched_requirements)
+        if any(type(key) is not str or not key.strip() for key in matched):
+            raise ArchitectureFamilyRefused("matched requirement IDs must be non-empty text")
+        normalized: dict[str, tuple[str, ...]] = {}
+        for key, value in matched.items():
+            ids = _unique_text(value, f"matched node IDs for {key}")
+            normalized[key] = ids
+        missing = _unique_text(self.missing_requirements, "missing_requirements")
+        unresolved = _unique_text(
+            self.matched_unresolved_node_ids,
+            "matched_unresolved_node_ids",
+        )
+        conflicts = _unique_text(self.conflict_reasons, "conflict_reasons")
+        frozen = MappingProxyType(dict(sorted(normalized.items())))
+        object.__setattr__(self, "matched_requirements", frozen)
+        object.__setattr__(self, "missing_requirements", missing)
+        object.__setattr__(self, "matched_unresolved_node_ids", unresolved)
+        object.__setattr__(self, "conflict_reasons", conflicts)
+        computed = canonical_digest(self.SCHEMA, self.payload_dict())
+        if self.assessment_digest:
+            _require_digest(self.assessment_digest, "assessment_digest")
+            if self.assessment_digest != computed:
+                raise ArchitectureFamilyRefused("architecture assessment digest mismatch")
+        else:
+            object.__setattr__(self, "assessment_digest", computed)
+
+    def payload_dict(self) -> dict[str, Any]:
+        return {
+            "schema": self.SCHEMA,
+            "family_id": self.family_id,
+            "contract_digest": self.contract_digest,
+            "model_id": self.model_id,
+            "model_revision": self.model_revision,
+            "model_ground_digest": self.model_ground_digest,
+            "graph_digest": self.graph_digest,
+            "architecture_claim": self.architecture_claim,
+            "claim_valid": self.claim_valid,
+            "status": self.status,
+            "matched_requirements": {
+                key: list(value) for key, value in self.matched_requirements.items()
+            },
+            "missing_requirements": list(self.missing_requirements),
+            "matched_unresolved_node_ids": list(self.matched_unresolved_node_ids),
+            "conflict_reasons": list(self.conflict_reasons),
+        }
+
+    def to_dict(self) -> dict[str, Any]:
+        return {**self.payload_dict(), "assessment_digest": self.assessment_digest}
+
+    @property
+    def digest(self) -> str:
+        return self.assessment_digest
+
+    @classmethod
+    def from_dict(
+        cls, payload: Mapping[str, Any]
+    ) -> "ArchitectureFamilyAssessment":
+        expected = set(cls.__dataclass_fields__) - {"assessment_digest"}
+        expected |= {"schema", "assessment_digest"}
+        if not isinstance(payload, Mapping) or set(payload) != expected:
+            raise ArchitectureFamilyRefused("architecture assessment fields are invalid")
+        if payload["schema"] != cls.SCHEMA:
+            raise ArchitectureFamilyRefused("unsupported architecture assessment schema")
+        try:
+            return cls(
+                family_id=payload["family_id"],
+                contract_digest=payload["contract_digest"],
+                model_id=payload["model_id"],
+                model_revision=payload["model_revision"],
+                model_ground_digest=payload["model_ground_digest"],
+                graph_digest=payload["graph_digest"],
+                architecture_claim=payload["architecture_claim"],
+                claim_valid=payload["claim_valid"],
+                status=payload["status"],
+                matched_requirements=payload["matched_requirements"],
+                missing_requirements=tuple(payload["missing_requirements"]),
+                matched_unresolved_node_ids=tuple(payload["matched_unresolved_node_ids"]),
+                conflict_reasons=tuple(payload["conflict_reasons"]),
+                assessment_digest=payload["assessment_digest"],
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            if isinstance(exc, ArchitectureFamilyRefused):
+                raise
+            raise ArchitectureFamilyRefused("architecture assessment could not be reconstructed") from exc
+
+
+@dataclass(frozen=True, slots=True)
+class ArchitectureFamilyClassification:
+    """Aggregate result across multiple contracts; never hides multi-family ambiguity."""
+
+    model_ground_digest: str
+    graph_digest: str
+    assessments: tuple[ArchitectureFamilyAssessment, ...]
+    status: str
+    selected_family_id: str | None
+    classification_digest: str = ""
+
+    SCHEMA = ARCHITECTURE_FAMILY_CLASSIFICATION_SCHEMA
+
+    def __post_init__(self) -> None:
+        _require_digest(self.model_ground_digest, "model_ground_digest")
+        _require_digest(self.graph_digest, "graph_digest")
+        assessments = tuple(self.assessments)
+        if not assessments or any(
+            not isinstance(item, ArchitectureFamilyAssessment) for item in assessments
+        ):
+            raise ArchitectureFamilyRefused("classification requires architecture assessments")
+        family_ids = tuple(item.family_id for item in assessments)
+        if len(family_ids) != len(set(family_ids)):
+            raise ArchitectureFamilyRefused("classification family IDs must be unique")
+        supported = [
+            item.family_id for item in assessments
+            if item.status == ASSESSMENT_SUPPORTED
+        ]
+        expected_status = (
+            CLASSIFICATION_AMBIGUOUS if len(supported) > 1
+            else CLASSIFICATION_SUPPORTED if len(supported) == 1
+            else CLASSIFICATION_PARTIAL if any(
+                item.status == ASSESSMENT_PARTIAL for item in assessments
+            )
+            else CLASSIFICATION_CONFLICT if any(
+                item.status == ASSESSMENT_CONFLICT for item in assessments
+            )
+            else CLASSIFICATION_UNRESOLVED
+        )
+        if self.status != expected_status:
+            raise ArchitectureFamilyRefused("classification status differs from its family assessments")
+        expected_selected = supported[0] if len(supported) == 1 else None
+        if self.selected_family_id != expected_selected:
+            raise ArchitectureFamilyRefused("selected family differs from supported assessment set")
+        if any(
+            item.model_ground_digest != self.model_ground_digest
+            or item.graph_digest != self.graph_digest
+            for item in assessments
+        ):
+            raise ArchitectureFamilyRefused("family assessments refer to different graph or ModelGround identities")
+        object.__setattr__(self, "assessments", assessments)
+        computed = canonical_digest(self.SCHEMA, self.payload_dict())
+        if self.classification_digest:
+            _require_digest(self.classification_digest, "classification_digest")
+            if self.classification_digest != computed:
+                raise ArchitectureFamilyRefused("classification digest mismatch")
+        else:
+            object.__setattr__(self, "classification_digest", computed)
+
+    def payload_dict(self) -> dict[str, Any]:
+        return {
+            "schema": self.SCHEMA,
+            "model_ground_digest": self.model_ground_digest,
+            "graph_digest": self.graph_digest,
+            "assessments": [item.to_dict() for item in self.assessments],
+            "status": self.status,
+            "selected_family_id": self.selected_family_id,
+        }
+
+    def to_dict(self) -> dict[str, Any]:
+        return {**self.payload_dict(), "classification_digest": self.classification_digest}
+
+    @property
+    def digest(self) -> str:
+        return self.classification_digest
+
+
+def _requirement_matches(
+    requirement: ArchitectureNodeRequirement,
+    graph: NeuralGraphSpec,
+) -> tuple[str, ...]:
+    graph_inputs = set(graph.graph_inputs)
+    matched: list[str] = []
+    distinct_values: set[str] = set()
+    for node in graph.nodes:
+        if node.operation not in requirement.operation_aliases:
+            continue
+        if requirement.require_graph_input_edge and not graph_inputs.intersection(node.inputs):
+            continue
+        if requirement.distinct_attribute is not None:
+            attribute = node.attributes.get(requirement.distinct_attribute)
+            if type(attribute) is not str or not attribute.strip():
+                continue
+            distinct_values.add(attribute)
+        matched.append(node.node_id)
+    if len(matched) < requirement.minimum_matches:
+        return tuple(matched)
+    if (
+        requirement.distinct_attribute is not None
+        and len(distinct_values) < requirement.minimum_distinct_values
+    ):
+        return tuple(matched)
+    return tuple(matched)
+
+
+def _requirement_satisfied(
+    requirement: ArchitectureNodeRequirement,
+    node_ids: tuple[str, ...],
+    graph: NeuralGraphSpec,
+) -> bool:
+    if len(node_ids) < requirement.minimum_matches:
+        return False
+    if requirement.distinct_attribute is not None:
+        nodes = {node.node_id: node for node in graph.nodes}
+        distinct = {
+            nodes[node_id].attributes.get(requirement.distinct_attribute)
+            for node_id in node_ids
+            if type(nodes[node_id].attributes.get(requirement.distinct_attribute)) is str
+        }
+        if len(distinct) < requirement.minimum_distinct_values:
+            return False
+    return True
+
+
+def assess_architecture_family(
+    graph: NeuralGraphSpec,
+    contract: ArchitectureFamilyContract,
+) -> ArchitectureFamilyAssessment:
+    """Assess one family using explicit model metadata and graph-pattern evidence."""
+    if not isinstance(graph, NeuralGraphSpec):
+        raise ArchitectureFamilyRefused("graph must be a NeuralGraphSpec")
+    if not isinstance(contract, ArchitectureFamilyContract):
+        raise ArchitectureFamilyRefused("contract must be an ArchitectureFamilyContract")
+
+    architecture = graph.model_ground.architecture
+    raw_claim = architecture.get(contract.claim_field)
+    claim_valid = raw_claim is None or (
+        type(raw_claim) is str and bool(raw_claim.strip())
+    )
+    claim = raw_claim.strip().lower() if type(raw_claim) is str and raw_claim.strip() else None
+
+    matched: dict[str, tuple[str, ...]] = {}
+    missing: list[str] = []
+    unresolved: set[str] = set()
+    any_match = False
+    for requirement in contract.requirements:
+        node_ids = _requirement_matches(requirement, graph)
+        matched[requirement.requirement_id] = node_ids
+        any_match = any_match or bool(node_ids)
+        if not _requirement_satisfied(requirement, node_ids, graph):
+            missing.append(requirement.requirement_id)
+        for node_id in node_ids:
+            node = next(item for item in graph.nodes if item.node_id == node_id)
+            if node.semantics_status == SEMANTICS_UNRESOLVED:
+                unresolved.add(node_id)
+
+    structural_complete = not missing
+    claim_matches = claim in contract.config_claims
+    conflicts: list[str] = []
+    if not claim_valid:
+        conflicts.append("architecture_family_claim_is_not_nonempty_text")
+    elif claim is not None and not claim_matches:
+        conflicts.append("architecture_family_claim_does_not_match_contract")
+
+    if conflicts:
+        status = ASSESSMENT_CONFLICT
+    elif not any_match:
+        status = ASSESSMENT_UNRESOLVED
+    elif missing or unresolved or claim is None:
+        status = ASSESSMENT_PARTIAL
+    else:
+        status = ASSESSMENT_SUPPORTED
+
+    return ArchitectureFamilyAssessment(
+        family_id=contract.family_id,
+        contract_digest=contract.digest,
+        model_id=graph.model_ground.model_id,
+        model_revision=graph.model_ground.revision,
+        model_ground_digest=graph.model_ground.digest,
+        graph_digest=graph.digest,
+        architecture_claim=claim,
+        claim_valid=claim_valid,
+        status=status,
+        matched_requirements=matched,
+        missing_requirements=tuple(missing),
+        matched_unresolved_node_ids=tuple(sorted(unresolved)),
+        conflict_reasons=tuple(conflicts),
+    )
+
+
+def assess_architecture_families(
+    graph: NeuralGraphSpec,
+    contracts: Sequence[ArchitectureFamilyContract] | None = None,
+) -> ArchitectureFamilyClassification:
+    """Assess all supplied family contracts and explicitly expose ambiguity."""
+    if contracts is None:
+        contracts = standard_architecture_family_contracts()
+    if isinstance(contracts, (str, bytes)) or not isinstance(contracts, Sequence):
+        raise ArchitectureFamilyRefused("contracts must be a finite sequence")
+    contract_tuple = tuple(contracts)
+    if not contract_tuple:
+        raise ArchitectureFamilyRefused("at least one family contract is required")
+    assessments = tuple(
+        assess_architecture_family(graph, contract)
+        for contract in contract_tuple
+    )
+    supported = [
+        item.family_id for item in assessments
+        if item.status == ASSESSMENT_SUPPORTED
+    ]
+    status = (
+        CLASSIFICATION_AMBIGUOUS if len(supported) > 1
+        else CLASSIFICATION_SUPPORTED if len(supported) == 1
+        else CLASSIFICATION_PARTIAL if any(
+            item.status == ASSESSMENT_PARTIAL for item in assessments
+        )
+        else CLASSIFICATION_CONFLICT if any(
+            item.status == ASSESSMENT_CONFLICT for item in assessments
+        )
+        else CLASSIFICATION_UNRESOLVED
+    )
+    return ArchitectureFamilyClassification(
+        model_ground_digest=graph.model_ground.digest,
+        graph_digest=graph.digest,
+        assessments=assessments,
+        status=status,
+        selected_family_id=supported[0] if len(supported) == 1 else None,
+    )
+
+
+class ArchitectureFamilyVerifier:
+    """Independent deterministic verifier for one family assessment or an aggregate classification."""
+
+    def verify_assessment(
+        self,
+        graph: NeuralGraphSpec,
+        contract: ArchitectureFamilyContract,
+        assessment: ArchitectureFamilyAssessment,
+    ) -> bool:
+        try:
+            expected = assess_architecture_family(graph, contract)
+            return expected.to_dict() == assessment.to_dict()
+        except (ArchitectureFamilyRefused, TypeError, ValueError):
+            return False
+
+    def verify_classification(
+        self,
+        graph: NeuralGraphSpec,
+        contracts: Sequence[ArchitectureFamilyContract],
+        classification: ArchitectureFamilyClassification,
+    ) -> bool:
+        try:
+            expected = assess_architecture_families(graph, contracts)
+            return expected.to_dict() == classification.to_dict()
+        except (ArchitectureFamilyRefused, TypeError, ValueError):
+            return False
+
+
+def standard_architecture_family_contracts() -> tuple[ArchitectureFamilyContract, ...]:
+    """Return the versioned, composable M6-B family-pattern contract set."""
+    return (
+        ArchitectureFamilyContract(
+            family_id="dense-ffn",
+            revision="1",
+            config_claims=("dense", "dense-ffn", "dense-transformer"),
+            description="Two or more dense projections with an explicit pointwise nonlinearity.",
+            requirements=(
+                ArchitectureNodeRequirement(
+                    "projection-pair",
+                    ("dense_projection", "gemm", "linear", "matmul"),
+                    minimum_matches=2,
+                ),
+                ArchitectureNodeRequirement(
+                    "pointwise-nonlinearity",
+                    ("activation", "gelu", "geglu", "relu", "silu", "swiglu", "tanh"),
+                    minimum_matches=1,
+                ),
+            ),
+        ),
+        ArchitectureFamilyContract(
+            family_id="hybrid-linear-attention",
+            revision="1",
+            config_claims=(
+                "hybrid-linear-attention",
+                "linear-attention-hybrid",
+                "hybrid-attention",
+            ),
+            description="Projection, causal convolution, recurrent/linear attention update, and gating subgraph.",
+            requirements=(
+                ArchitectureNodeRequirement(
+                    "projections",
+                    ("dense_projection", "gemm", "linear", "matmul"),
+                    minimum_matches=2,
+                ),
+                ArchitectureNodeRequirement(
+                    "causal-convolution",
+                    ("causal_conv1d", "conv1d", "depthwise_conv1d"),
+                ),
+                ArchitectureNodeRequirement(
+                    "linear-or-recurrent-update",
+                    ("delta_rule", "gated_delta_update", "linear_attention", "recurrent_update"),
+                ),
+                ArchitectureNodeRequirement(
+                    "gate",
+                    ("gate", "gated_norm", "output_gate", "sigmoid"),
+                ),
+            ),
+        ),
+        ArchitectureFamilyContract(
+            family_id="moe-routing",
+            revision="1",
+            config_claims=("moe", "moe-routing", "mixture-of-experts"),
+            description="Router, expert dispatch, multiple explicitly identified expert branches, and expert combine.",
+            requirements=(
+                ArchitectureNodeRequirement(
+                    "router",
+                    ("moe_router", "router", "topk_router"),
+                ),
+                ArchitectureNodeRequirement(
+                    "expert-dispatch",
+                    ("dispatch_experts", "expert_dispatch"),
+                ),
+                ArchitectureNodeRequirement(
+                    "expert-branches",
+                    ("expert", "expert_mlp", "expert_projection", "linear", "matmul"),
+                    minimum_matches=2,
+                    distinct_attribute="expert_id",
+                    minimum_distinct_values=2,
+                ),
+                ArchitectureNodeRequirement(
+                    "expert-combine",
+                    ("combine_experts", "expert_combine", "weighted_expert_sum"),
+                ),
+            ),
+        ),
+        ArchitectureFamilyContract(
+            family_id="multimodal-subgraph",
+            revision="1",
+            config_claims=("multimodal", "multimodal-subgraph", "vision-language"),
+            description="At least two modality-typed input encoders connected to a fusion operation.",
+            requirements=(
+                ArchitectureNodeRequirement(
+                    "modality-encoders",
+                    ("encoder", "modality_encoder", "audio_encoder", "image_encoder", "text_encoder", "video_encoder"),
+                    minimum_matches=2,
+                    distinct_attribute="modality",
+                    minimum_distinct_values=2,
+                    require_graph_input_edge=True,
+                ),
+                ArchitectureNodeRequirement(
+                    "multimodal-fusion",
+                    ("alignment_fusion", "concat_fusion", "cross_attention", "multimodal_fusion", "fusion"),
+                ),
+            ),
+        ),
+    )
