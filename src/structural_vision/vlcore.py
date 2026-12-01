@@ -225,8 +225,16 @@ def make_rule90_request(
     budget: ResourceVector | None = None,
 ) -> RealizationRequest:
     """Construct an exact source, Ground, and intention contract for Rule 90."""
-    if isinstance(cells, (str, bytes)):
-        raise Rule90GroundRefused("cells must be a sequence of integer bits")
+    if type(cells) not in (list, tuple):
+        raise Rule90GroundRefused("cells must be a finite list or tuple of integer bits")
+    if not 1 <= len(cells) <= MAX_RULE90_CELLS:
+        raise Rule90GroundRefused(
+            f"cells must contain 1..{MAX_RULE90_CELLS} entries"
+        )
+    if any(type(cell) is not int or cell not in (0, 1) for cell in cells):
+        raise Rule90GroundRefused("Rule 90 cells must be integer bits 0 or 1")
+    if type(steps) is not int or not 0 <= steps <= MAX_RULE90_STEPS:
+        raise Rule90GroundRefused("steps must be an unsigned 64-bit integer")
     payload = {
         "schema": RULE90_GROUND_SCHEMA,
         "ground_id": ground_id,
@@ -505,12 +513,15 @@ class PythonRule90Verifier:
         expected_cells = self._navigate_stepwise(document.cells, document.steps)
         expected_payload = document.output_payload(expected_cells)
         if (
-            response.receipt.source.digest != request.data_ground.source.digest
+            response.output_digest_domain != RULE90_OUTPUT_DOMAIN
+            or response.receipt.source.digest != request.data_ground.source.digest
             or response.receipt.intention.digest != request.intention.digest
             or response.receipt.ground.digest != request.intention.ground.digest
+            or response.receipt.representation.digest != document.representation.digest
             or response.receipt.realizer.digest != response.realizer.digest
+            or response.receipt.status is not EpistemicStatus.EXACT
         ):
-            self.last_failure = "receipt provenance differs from the requested execution"
+            self.last_failure = "receipt provenance or exactness differs from the requested execution"
             return False
         if thaw_json(response.output_payload) != expected_payload:
             self.last_failure = "native result differs from independent stepwise Rule 90 execution"
