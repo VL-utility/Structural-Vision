@@ -15,6 +15,7 @@ from .contracts import (
     canonical_digest,
 )
 from .contracts.canonical import thaw_json
+from .data_ground import MAX_WINDOW
 from .model_ground import DTYPE_BITS, ModelGroundSpec
 from .neural_graph import NeuralGraphSpec
 from .storage import BlobRef, ContentAddressedPageStore, PAGE_SIZE
@@ -443,6 +444,12 @@ class RestoredModelState:
             descriptor = self.tensors[name]
         except KeyError as exc:
             raise KeyError(name) from exc
+        if type(offset) is not int or type(length) is not int or offset < 0 or length < 0:
+            raise ModelStateRefused("tensor range offset and length must be non-negative integers")
+        if length > MAX_WINDOW:
+            raise ModelStateRefused(f"state tensor range reads are bounded to {MAX_WINDOW} bytes")
+        if offset > descriptor.byte_length or length > descriptor.byte_length - offset:
+            raise ModelStateRefused("state tensor read exceeds the declared tensor length")
         return self.page_store.read_range(descriptor.blob_ref, offset, length)
 
     def iter_tensor_chunks(self, name: str, chunk_size: int = PAGE_SIZE):
@@ -451,8 +458,8 @@ class RestoredModelState:
             descriptor = self.tensors[name]
         except KeyError as exc:
             raise KeyError(name) from exc
-        if type(chunk_size) is not int or not 1 <= chunk_size <= 65_536:
-            raise ModelStateRefused("chunk_size must be between 1 and 65536")
+        if type(chunk_size) is not int or not 1 <= chunk_size <= MAX_WINDOW:
+            raise ModelStateRefused(f"chunk_size must be between 1 and {MAX_WINDOW}")
         for offset in range(0, descriptor.byte_length, chunk_size):
             yield self.read_tensor_range(
                 name, offset, min(chunk_size, descriptor.byte_length - offset)
