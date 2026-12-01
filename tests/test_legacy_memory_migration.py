@@ -95,8 +95,14 @@ def test_migrate_vl_store_imports_records_and_readdresses_verified_m1_pages(tmp_
         assert imported["legacy_record"] == legacy
         assert imported["epistemic_treatment"] == "archival_only_not_re_admitted"
         assert target.load_blob(BlobRef.from_dict(imported["legacy_core_blob"])) == core_bytes
-        for mapping in imported["legacy_page_map"]:
-            assert target.load_blob(BlobRef.from_dict(mapping["target_blob"]))
+        for mapping, source_digest in zip(
+            imported["legacy_page_map"], legacy["page_digests"], strict=True
+        ):
+            assert mapping["source_digest"] == source_digest
+            source_raw = (source / "pages" / source_digest[:2] / f"{source_digest}.vlpage").read_bytes()
+            source_length = struct.unpack_from("<I", source_raw, 0)[0]
+            source_payload = source_raw[4:4 + source_length]
+            assert target.load_blob(BlobRef.from_dict(mapping["target_blob"])) == source_payload
 
     # Identical source input is idempotent, including stable migration identity.
     repeated = migrate_vl_store_v1(source, target)
