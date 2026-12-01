@@ -1,0 +1,43 @@
+name: VL Core Native Conformance
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  rule90-native:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Structural Vision
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned The Virtual Layer source
+        uses: actions/checkout@v4
+        with:
+          repository: VL-utility/The-Virtual-Layer
+          ref: bbd1e4a113a2b4d5980012ff9b065ea9bcf5a179
+          path: .deps/The Virtual Layer
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Structural Vision test package
+        run: python -m pip install -e ".[dev]"
+
+      - name: Run pinned vl-core Rust tests
+        run: cargo test --release --manifest-path ".deps/The Virtual Layer/The Virtual Layer/Cargo.toml" -p vl-core
+
+      - name: Build pinned vl-core shared library
+        run: cargo build --release --manifest-path ".deps/The Virtual Layer/The Virtual Layer/Cargo.toml" -p vl-core
+
+      - name: Verify Rust Rule 90 through the Structural Vision realizer protocol
+        env:
+          VL_CORE_LIBRARY: .deps/The Virtual Layer/The Virtual Layer/target/release/libvl_core.so
+        run: python -m pytest tests/test_vlcore_native.py -q
