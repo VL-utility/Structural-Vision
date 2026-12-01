@@ -50,6 +50,10 @@ class VLWasmRule90Realizer:
         if not path.is_file():
             raise VLWasmUnavailable(f"vl-wasm module does not exist: {path}")
 
+        binary = path.read_bytes()
+        if not binary.startswith(b"\\x00asm"):
+            raise VLWasmUnavailable("WASM module is invalid or missing the WebAssembly magic header")
+
         try:
             import wasmtime
         except ImportError as exc:
@@ -58,7 +62,6 @@ class VLWasmRule90Realizer:
             ) from exc
 
         try:
-            binary = path.read_bytes()
             engine = wasmtime.Engine()
             module = wasmtime.Module(engine, binary)
             imports = tuple(module.imports())
