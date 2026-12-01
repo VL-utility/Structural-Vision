@@ -75,6 +75,43 @@ content tampering, malformed complete records, and torn journal tails.
 
 
 
+
+## Predecessor VL store migration
+
+`migrate_vl_store_v1(source_memory_root, target, page_store_root=...)` reads the
+on-disk format used by The Virtual Layer's
+`vl.store.PersistentStructuralMemory` and `DiskPageSpace`:
+
+- `structural_memory.jsonl`: canonical JSONL records whose identity is
+  `domain_digest("vl.structural-memory.v1", {law_family, record_id, spec, status})`.
+- `pages/<prefix>/<digest>.vlpage`: a four-byte little-endian payload length
+  followed by at most 4096 bytes; the digest is
+  `domain_digest("vl.m1-page.v1", {len, raw_sha256})`, where
+  `raw_sha256` hashes the payload padded with zero bytes to 4096 bytes.
+
+The reader rejects incomplete JSONL tails, non-canonical or duplicate-key JSON,
+non-certified source records, invalid record digests, absent/corrupt pages,
+wrong page counts/lengths, and page sequences that do not reproduce the
+canonical legacy record. It performs a read-only validation pass before any
+destination writes.
+
+Old M1 page identities are not reused as Structural Vision page identities:
+the digest domains intentionally differ. The importer writes verified payloads
+through the current CAS and stores an explicit old-digest to new `BlobRef`
+mapping. Ledger records are preserved with their source line and digest
+provenance. A deterministic source-bundle key and immutable per-item CAS writes
+make interrupted imports safe to resume.
+
+**Epistemic boundary:** source records are stored as archival records with
+`archival_only_not_re_admitted`. The legacy `certified_ground` label is
+preserved, but the importer does not reinterpret it as a current Structural
+Vision Ground or re-run its original law verifier. Consumers must explicitly
+reconstruct and revalidate a Ground under the current contracts before using it.
+
+The source memory and page-store roots must remain offline/immutable during the
+import. The legacy `memory_stats.json` counters are operational telemetry and
+are intentionally not migrated as semantic memory.
+
 ## Measured operation receipts
 
 Use `memory.measure(operation)` to measure one high-level operation without
