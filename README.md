@@ -168,6 +168,12 @@ See [Realizers and execution verification](docs/realization.md) and run:
 python examples/realization.py
 ```
 
+## Neural architecture Grounds
+
+Typed neural graphs can now bind input and activation values to explicit operator dependencies and bind parameter values to exact tensor descriptors inside a pinned ModelGround. Each operator carries a declared semantics identity or an explicit unresolved status.
+
+See [Model Grounds and Safetensors observation](docs/model-grounds.md) and [Neural graph contracts](docs/neural-graphs.md).
+
 ## First observation
 
 Inspect a local file from the command line:
