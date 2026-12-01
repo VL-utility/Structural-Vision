@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from fractions import Fraction
 import time
-from collections.abc import Mapping
-from typing import Any, Sequence
+from collections.abc import Mapping, Sequence
+from types import MappingProxyType
+from typing import Any
 
 from .contracts import (
     EpistemicStatus,
@@ -18,6 +18,7 @@ from .contracts import (
     ResourceVector,
     canonical_bytes,
     canonical_digest,
+    freeze_mapping,
 )
 from .data_ground import DataGround, DataLens, LensView, _value_json
 from .models import Observation
@@ -67,6 +68,11 @@ class FiniteObserverResult:
     def register_width(self) -> int:
         return self.quotient.register_width
 
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "quotient_payload", freeze_mapping(self.quotient_payload, "quotient_payload")
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class FiniteGroundDocument:
@@ -81,6 +87,24 @@ class FiniteGroundDocument:
     transitions: Mapping[str, Mapping[str, str]]
     output_fields: tuple[str, ...]
     outputs: Mapping[str, Mapping[str, Any]]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "transitions",
+            MappingProxyType({
+                state: MappingProxyType(dict(row))
+                for state, row in self.transitions.items()
+            }),
+        )
+        object.__setattr__(
+            self,
+            "outputs",
+            MappingProxyType({
+                state: MappingProxyType(dict(row))
+                for state, row in self.outputs.items()
+            }),
+        )
 
     @classmethod
     def from_data_ground(cls, data_ground: DataGround) -> "FiniteGroundDocument":
@@ -181,6 +205,18 @@ class FiniteGroundDocument:
         if any(type(field) is not str or field not in self.output_fields for field in selected):
             raise FiniteGroundRefused("projection contains an undeclared observation field")
 
+        budget_value = budget or ResourceVector(
+            latency_ns=60_000_000_000,
+            compute_ops=10_000_000,
+            memory_bytes=64 * 1024 * 1024,
+            bytes_read=MAX_WINDOW,
+            communication_bytes=0,
+            verification_ops=10_000_000,
+            recovery_ops=1_000_000,
+        )
+        if len(self.data_ground.data) > budget_value.bytes_read:
+            raise FiniteGroundRefused("observed source exceeds the intention byte-read budget")
+
         started = time.perf_counter_ns()
         projected: dict[str, str] = {}
         for state in self.states:
@@ -233,15 +269,7 @@ class FiniteGroundDocument:
             projection=selected,
             action_alphabet=self.actions,
             horizon=None,
-            budget=budget or ResourceVector(
-                latency_ns=60_000_000_000,
-                compute_ops=10_000_000,
-                memory_bytes=64 * 1024 * 1024,
-                bytes_read=MAX_WINDOW,
-                communication_bytes=0,
-                verification_ops=10_000_000,
-                recovery_ops=1_000_000,
-            ),
+            budget=budget_value,
             authority_requirements=("read-source", "form-exact-finite-quotient"),
         )
         result_payload = {
@@ -260,6 +288,12 @@ class FiniteGroundDocument:
         }
         output_digest = canonical_digest("structural-vision.finite-observer-output.v1", result_payload)
         elapsed = time.perf_counter_ns() - started
+        measured_resources = ResourceVector(
+            latency_ns=elapsed,
+            bytes_read=len(self.data_ground.data),
+        )
+        if not measured_resources.within(budget_value):
+            raise FiniteGroundRefused("observer execution exceeded the declared resource budget")
         realizer = realizer or RealizerSpec(
             "structural-vision.python-reference",
             "1",
@@ -277,7 +311,7 @@ class FiniteGroundDocument:
             output_digest=output_digest,
             evidence_scope="complete-finite-total-deterministic-system",
             witnesses=tuple(witnesses),
-            resources=ResourceVector(latency_ns=elapsed, bytes_read=len(self.data_ground.data)),
+            resources=measured_resources,
             metadata={
                 "state_count": len(self.states),
                 "action_count": len(self.actions),
