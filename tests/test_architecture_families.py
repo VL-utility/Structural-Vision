@@ -157,8 +157,8 @@ def hybrid_multimodal_graph():
         ["hybrid-linear-attention", "multimodal"],
         ("text-input", "image-input"),
         (
-            {"node_id": "text-encoder", "operation": "encoder", "inputs": ("text-input", "p1"), "output": "text-embedding", "attributes": {"modality": "text"}},
-            {"node_id": "image-encoder", "operation": "encoder", "inputs": ("image-input", "p2"), "output": "image-embedding", "attributes": {"modality": "image"}},
+            {"node_id": "text-encoder", "operation": "encoder", "inputs": ("text-input", "p1"), "output": "text-embedding", "attributes": {"modality": "text", "modality_input": "text-input"}},
+            {"node_id": "image-encoder", "operation": "encoder", "inputs": ("image-input", "p2"), "output": "image-embedding", "attributes": {"modality": "image", "modality_input": "image-input"}},
             {"node_id": "q-projection", "operation": "linear", "inputs": ("text-embedding",), "output": "q"},
             {"node_id": "k-projection", "operation": "linear", "inputs": ("image-embedding",), "output": "k"},
             {"node_id": "causal-conv", "operation": "causal_conv1d", "inputs": ("q",), "output": "conv"},
@@ -323,6 +323,8 @@ def test_family_classification_exposes_multiple_structurally_supported_claims_as
     assert ArchitectureFamilyVerifier().verify_classification(
         graph, contracts, classification
     )
+    from structural_vision.architecture_families import ArchitectureFamilyClassification
+    assert ArchitectureFamilyClassification.from_dict(classification.to_dict()) == classification
 
 
 def test_assessment_verifier_rejects_tampered_evidence():
@@ -370,3 +372,20 @@ def test_contract_rejects_duplicate_requirement_ids():
             requirements=(requirement, requirement),
             description="invalid duplicate requirements",
         )
+
+
+def test_multimodal_contract_rejects_unknown_modality_labels():
+    graph = build_graph(
+        "multimodal",
+        ("text-input", "image-input"),
+        (
+            {"node_id": "text-encoder", "operation": "encoder", "inputs": ("text-input", "p1"), "output": "text-embedding", "attributes": {"modality": "text", "modality_input": "text-input"}},
+            {"node_id": "unknown-encoder", "operation": "encoder", "inputs": ("image-input", "p2"), "output": "unknown-embedding", "attributes": {"modality": "spatial", "modality_input": "image-input"}},
+            {"node_id": "fusion", "operation": "fusion", "inputs": ("text-embedding", "unknown-embedding"), "output": "y"},
+        ),
+    )
+    assessment = assess_architecture_family(
+        graph, contract_map()["multimodal-subgraph"]
+    )
+    assert assessment.status == ASSESSMENT_PARTIAL
+    assert "modality-encoders" in assessment.missing_requirements
