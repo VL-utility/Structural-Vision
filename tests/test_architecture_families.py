@@ -26,7 +26,15 @@ from structural_vision.neural_graph import (
 )
 
 
-def build_graph(architecture_claim, input_ids, node_specs, *, graph_outputs=None):
+def build_graph(
+    architecture_claim,
+    input_ids,
+    node_specs,
+    *,
+    graph_outputs=None,
+    model_id="fixture/architecture-families",
+    revision="pinned-family-fixture-r1",
+):
     raw_header = {
         "w1": {"dtype": "F32", "shape": [1], "data_offsets": [0, 4]},
         "w2": {"dtype": "F32", "shape": [1], "data_offsets": [4, 8]},
@@ -36,14 +44,14 @@ def build_graph(architecture_claim, input_ids, node_specs, *, graph_outputs=None
     prefix = header_length.to_bytes(8, "little") + encoded + b" " * (header_length - len(encoded))
     header = SafetensorsHeader.from_prefix(
         prefix,
-        model_id="fixture/architecture-families",
-        revision="pinned-family-fixture-r1",
+        model_id=model_id,
+        revision=revision,
         file_path="model.safetensors",
         file_size=8 + header_length + 8,
     )
     model_ground = ModelGroundSpec.from_headers(
-        model_id="fixture/architecture-families",
-        revision="pinned-family-fixture-r1",
+        model_id=model_id,
+        revision=revision,
         architecture={
             "model_type": "fixture",
             **(
@@ -348,6 +356,8 @@ def test_assessment_verifier_rejects_contract_from_another_model_graph():
             {"node_id": "nonlinearity", "operation": "gelu", "inputs": ("h0",), "output": "h1"},
             {"node_id": "project-down", "operation": "linear", "inputs": ("h1", "p2"), "output": "y"},
         ),
+        model_id="fixture/other-model",
+        revision="different-commit",
     )
     contract = contract_map()["dense-ffn"]
     assessment = assess_architecture_family(graph, contract)
