@@ -131,6 +131,13 @@ from .vlcore import (
     VLCoreUnavailable,
     make_rule90_request,
 )
+from .vlwasm import (
+    VLWasmRule90Realizer,
+    VLWasmUnavailable,
+    WASM_RULE90_ABI_VERSION,
+    WASM_RULE90_SCRATCH_CAPACITY,
+    WASM_RULE90_WORKING_BYTES,
+)
 from .realization import (
     DEFAULT_COST_PREFERENCE,
     PythonFiniteObserverRealizer,
@@ -237,6 +244,11 @@ __all__ = [
     "RealizerSelection",
     "RealizerSelectionError",
     "RealizerVerificationError",
+    "VLWasmRule90Realizer",
+    "VLWasmUnavailable",
+    "WASM_RULE90_ABI_VERSION",
+    "WASM_RULE90_SCRATCH_CAPACITY",
+    "WASM_RULE90_WORKING_BYTES",
     "MAX_RULE90_CELLS",
     "MAX_VERIFIER_CELL_STEPS",
     "RULE90_GROUND_SCHEMA",
