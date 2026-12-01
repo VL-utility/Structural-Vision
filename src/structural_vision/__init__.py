@@ -79,6 +79,15 @@ from .model_ground import (
     SafetensorsHeader,
     TensorDescriptor,
 )
+from .graph_evidence import (
+    GRAPH_LIFT_RECEIPT_SCHEMA,
+    SOURCE_RANGE_RECEIPT_SCHEMA,
+    GraphEvidenceRefused,
+    GraphLiftReceipt,
+    GraphLiftVerifier,
+    TensorSourceRangeEvidenceReceipt,
+    build_graph_lift_receipt,
+)
 from .neural_graph import (
     NeuralGraphRefused,
     NeuralGraphSpec,
@@ -178,6 +187,13 @@ __all__ = [
     "ModelStateSnapshot",
     "ModelStateTensor",
     "RestoredModelState",
+    "GRAPH_LIFT_RECEIPT_SCHEMA",
+    "SOURCE_RANGE_RECEIPT_SCHEMA",
+    "GraphEvidenceRefused",
+    "GraphLiftReceipt",
+    "GraphLiftVerifier",
+    "TensorSourceRangeEvidenceReceipt",
+    "build_graph_lift_receipt",
     "NeuralGraphRefused",
     "NeuralGraphSpec",
     "NeuralOperatorNode",
