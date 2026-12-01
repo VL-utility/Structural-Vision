@@ -56,6 +56,24 @@ class LegacyMigrationReport:
 
     SCHEMA = VL_MIGRATION_SCHEMA
 
+    def __post_init__(self) -> None:
+        for name in (
+            "record_count", "unique_page_count", "page_payload_bytes",
+            "record_payload_bytes",
+        ):
+            value = getattr(self, name)
+            if type(value) is not int or value < 0:
+                raise LegacyMigrationError(f"{name} must be a non-negative integer")
+        _require_digest(self.source_digest, "source_digest")
+        _require_digest(self.source_ledger_sha256, "source_ledger_sha256")
+        if self.source_format != "vl.store.PersistentStructuralMemory+DiskPageSpace":
+            raise LegacyMigrationError("unsupported legacy source format")
+        if type(self.migration_key) is not str or not self.migration_key.strip() or chr(0) in self.migration_key:
+            raise LegacyMigrationError("migration_key must be a non-empty memory key")
+        _require_digest(self.report_digest, "report_digest")
+        if self.report_digest != canonical_digest(self.SCHEMA, self.payload_dict()):
+            raise LegacyMigrationError("legacy migration report digest mismatch")
+
     def payload_dict(self) -> dict[str, Any]:
         return {
             "schema": self.SCHEMA,
@@ -150,8 +168,10 @@ def _legacy_page_digest(payload: bytes) -> str:
 
 def _read_legacy_page(page_root: Path, digest: str) -> bytes:
     _require_digest(digest, "legacy page digest")
-    path = page_root / "pages" / digest[:2] / f"{digest}.vlpage"
-    if path.is_symlink() or not path.is_file():
+    pages_root = page_root / "pages"
+    digest_root = pages_root / digest[:2]
+    path = digest_root / f"{digest}.vlpage"
+    if pages_root.is_symlink() or digest_root.is_symlink() or path.is_symlink() or not path.is_file():
         raise LegacyMigrationError(f"legacy M1 page is missing or is a symlink: {digest}")
     raw = path.read_bytes()
     if len(raw) < 4:
