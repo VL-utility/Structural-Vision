@@ -10,6 +10,7 @@ from structural_vision.contracts import (
     RealizerSpec,
     canonical_digest,
 )
+from structural_vision.contracts.canonical import thaw_json
 from structural_vision.realization import (
     RealizationError,
     RealizationRequest,
@@ -322,3 +323,29 @@ def test_verifier_registration_rejects_a_different_realizer_identity():
     verifier = PythonFiniteObserverVerifier(second)
     with pytest.raises(ContractError, match="not bound"):
         registry.register_verifier(verifier)
+
+
+class PartitionCorruptingRealizer(PythonFiniteObserverRealizer):
+    def execute(self, request: RealizationRequest) -> RealizationResponse:
+        valid = super().execute(request)
+        payload = thaw_json(valid.output_payload)
+        for row in payload["block_of"]:
+            if row[0] == "s1":
+                row[1] = 1
+        output_digest = canonical_digest(valid.output_digest_domain, payload)
+        receipt = replace(valid.receipt, output_digest=output_digest, receipt_digest="")
+        return replace(
+            valid,
+            output_payload=payload,
+            output_digest=output_digest,
+            receipt=receipt,
+        )
+
+
+def test_independent_verifier_rejects_self_consistent_but_invalid_partition():
+    request = request_for()
+    registry = RealizerRegistry()
+    realizer = PartitionCorruptingRealizer()
+    registry.register(realizer, verifier=PythonFiniteObserverVerifier(realizer))
+    with pytest.raises(RealizerVerificationError, match="rejected"):
+        registry.realize(request)
