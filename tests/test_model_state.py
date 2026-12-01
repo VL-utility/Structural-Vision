@@ -292,7 +292,7 @@ def test_model_state_memory_persists_two_positions_and_restores_after_restart(tm
         "layer0.convolution.history", max_bytes=16
     ) == second_bytes[1]
     with pytest.raises(ModelStateRefused, match="materialization ceiling"):
-        restored.materialize_tensor("layer0.recurrent.hidden", max_bytes=16)
+        restored.materialize_tensor("layer0.recurrent.hidden", max_bytes=8)
 
     report = restored_memory.verify()
     assert report["status"] == "PASS"
