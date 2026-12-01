@@ -8,6 +8,7 @@ from structural_vision import (
     DataGround,
     FiniteGroundDocument,
     PythonFiniteObserverRealizer,
+    PythonFiniteObserverVerifier,
     RealizationRequest,
     RealizerRegistry,
 )
@@ -44,10 +45,12 @@ def main() -> None:
         intention=intention,
     )
     registry = RealizerRegistry()
-    registry.register(PythonFiniteObserverRealizer())
+    realizer = PythonFiniteObserverRealizer()
+    registry.register(realizer, verifier=PythonFiniteObserverVerifier(realizer))
     report = registry.realize(request)
 
     print("selected realizer:", report.selection.selected.spec.realizer_id)
+    print("independent verifier:", report.verifier.verifier_id)
     print("Pareto candidates:", len(report.selection.pareto_frontier))
     print("quotient states:", report.response.output_payload["state_count"])
     print("receipt digest:", report.response.receipt.receipt_digest)
