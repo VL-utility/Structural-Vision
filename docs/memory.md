@@ -52,6 +52,28 @@ A checkpoint is an atomic, checksummed snapshot of one journal prefix. The journ
 
 The append operation flushes and fsyncs the complete journal record. If the append raises, the file is truncated to its pre-append size and fsynced before the failure is returned. Cross-process writes are serialized through native file locks and a process-local reentrant lock.
 
+## Crash-boundary validation
+
+`tests/test_memory_crash_recovery.py` injects interruptions at the persistence
+boundaries and reopens the registry to check the recovered state:
+
+- A page or content-object write interrupted before atomic replacement leaves
+  no published target. An interruption after replacement leaves a complete,
+  digest-verifiable immutable object that can be safely reused.
+- A failed journal fsync rolls the file back to its exact prior byte length and
+  fsyncs that rollback. Previously committed events remain intact.
+- An interruption after journal fsync but before the in-memory index is
+  refreshed is recovered as a committed revision by a fresh registry instance.
+- An interrupted checkpoint replacement leaves either the previous valid
+  journal-prefix checkpoint or the new complete checkpoint. Journal replay
+  produces the same logical state in both cases.
+
+These tests exercise deterministic software fault points; they do not claim to
+simulate physical power loss, filesystem bugs, controller caches, or media
+failure on every supported storage device. The separate integrity tests cover
+content tampering, malformed complete records, and torn journal tails.
+
+
 ## Typed artifact helpers
 
 `put_ground_spec` accepts a validated `GroundSpec` and stores its canonical payload and Ground digest. `get_ground_spec` reconstructs the typed object and recomputes the digest.
