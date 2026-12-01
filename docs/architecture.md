@@ -35,6 +35,12 @@ A finite transition Ground can be loaded from the `structural-vision.finite-tran
 
 See [DataGround and exact finite observers](data-ground.md) for the schema and API.
 
+## Realization and backend selection
+
+A `RealizationRequest` binds an operation, source DataGround, and ObserverIntention. A realizer declares operation capabilities, estimates a multidimensional resource vector, executes, returns an identity-bound receipt, independently verifies the result, and exposes checkpoint/restore contracts.
+
+`RealizerRegistry` filters for operation and budget feasibility, computes the componentwise Pareto frontier, applies an explicit ordered resource preference to nondominated candidates, and verifies the chosen backend's result. See [Realizers and execution verification](realization.md).
+
 ## Exact finite quotient path
 
 \`FiniteObservationSystem\` is an optional symbolic contract with a finite state set, finite action set, total deterministic transition function, and hashable observation labels. Partition refinement merges two states precisely when their current observations and every action's successor classes agree. The generated quotient is replay-verified.
