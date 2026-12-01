@@ -34,7 +34,7 @@ class FiniteObservationSystem:
             raise ValueError("transitions must be a mapping")
         expected = {(state, action) for state in states for action in actions}
         if set(self.transitions) != expected:
-            raise ValueError("transition system must define exactly one successor for each state/action pair")
+            raise ValueError("transition system must be total and define exactly one successor for each state/action pair")
         for state in states:
             hash(self.observations[state])
             for action in actions:
