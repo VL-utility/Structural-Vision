@@ -138,6 +138,8 @@ def _parse_json(raw: bytes) -> tuple[Any, dict[str, Any]]:
             raise DataGroundRefused("non-finite JSON number is not admitted")
         if len(token) > MAX_INTEGER_DIGITS:
             raise DataGroundRefused("JSON decimal exceeds digit budget")
+        if abs(decimal.as_tuple().exponent) > 1_024:
+            raise DataGroundRefused("JSON decimal exponent exceeds rational expansion budget")
         return Fraction(decimal)
 
     def reject_constant(token: str) -> Any:
@@ -364,6 +366,8 @@ class DataGround:
         locator: Mapping[str, Any] | None = None,
         provenance: Mapping[str, Any] | None = None,
     ) -> "DataGround":
+        if type(data) is not bytes:
+            raise DataGroundRefused("DataGround requires immutable bytes")
         source = SourceRef.from_bytes(
             data, source_id=source_id, revision=revision, scope=scope,
             locator=locator, provenance=provenance,
