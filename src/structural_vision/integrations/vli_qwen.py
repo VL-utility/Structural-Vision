@@ -254,7 +254,7 @@ class QwenCausalStateAdapter:
 
         native_checkpoint = native_head.checkpoint()
         checkpoint = _checkpoint_payload(native_checkpoint)
-        native_checkpoint_digest = native_native_checkpoint_digest
+        native_checkpoint_digest = native_checkpoint["checkpoint_digest"]
         head_id = checkpoint["head_id"]
         history = _finite_rows(
             checkpoint["history"], width=QWEN_HISTORY_WIDTH,
