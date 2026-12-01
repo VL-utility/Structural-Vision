@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from structural_vision.contracts import ResourceVector
+from structural_vision.contracts.canonical import thaw_json
 from structural_vision.data_ground import DataGround
 from structural_vision.realization import (
     RealizationError,
@@ -15,7 +15,6 @@ from structural_vision.realization import (
 )
 from structural_vision.vlcore import (
     MAX_VERIFIER_CELL_STEPS,
-    RULE90_GROUND_SCHEMA,
     PythonRule90Verifier,
     Rule90Ground,
     Rule90GroundRefused,
@@ -69,7 +68,7 @@ def test_vl_core_native_rule90_matches_independent_stepwise_verifier(
     assert report.response.verify()
     assert report.response.receipt.verify()
     assert report.response.receipt.status.value == "exact"
-    assert report.response.output_payload["cells"] == _stepwise(cells, steps)
+    assert thaw_json(report.response.output_payload)["cells"] == _stepwise(cells, steps)
     assert report.response.receipt.source.digest == request.data_ground.source.digest
     assert report.response.receipt.ground.digest == request.intention.ground.digest
     assert report.response.receipt.intention.digest == request.intention.digest
