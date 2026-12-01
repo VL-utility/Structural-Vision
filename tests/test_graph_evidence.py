@@ -9,6 +9,7 @@ from structural_vision import (
     GraphEvidenceRefused,
     GraphLiftReceipt,
     GraphLiftVerifier,
+    DataGroundRefused,
     ModelGroundSpec,
     NeuralGraphSpec,
     NeuralOperatorNode,
@@ -278,11 +279,6 @@ def test_graph_lift_receipt_from_dict_rejects_tampered_nested_range_evidence():
 def test_graph_lift_requires_complete_tensor_range_cover_before_receipting():
     header, _model_ground, graph = fixture_model_graph()
     raw = struct.pack("<6f", 1.0, -2.0, 3.5, 4.25, 0.5, -0.5)
-    incomplete_weight = assemble_tensor_windows(
-        header,
-        "weight",
-        (header.tensor_range_ground("weight", raw[:8], range_offset=0),),
-    ) if False else None
     with pytest.raises(TensorStreamRefused, match="cover"):
         assemble_tensor_windows(
             header,
@@ -301,7 +297,7 @@ def test_graph_lift_refuses_observed_bytes_whose_source_digest_was_not_updated()
         data=b"tampered!",
         source=original.source,
     )
-    with pytest.raises(Exception):
+    with pytest.raises(DataGroundRefused, match="SourceRef digest"):
         assemble_tensor_windows(
             header,
             "weight",
