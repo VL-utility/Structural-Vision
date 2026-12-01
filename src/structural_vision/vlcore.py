@@ -254,7 +254,9 @@ def make_rule90_request(
         budget = ResourceVector(
             latency_ns=30_000_000_000,
             compute_ops=MAX_RULE90_CELLS * 64,
-            memory_bytes=MAX_RULE90_CELLS * 4,
+            # Covers the optional WASM backend's fixed 128 KiB ring/work areas
+            # as well as the smaller native backend's operation buffers.
+            memory_bytes=4 * 65536,
             bytes_read=MAX_WINDOW,
             verification_ops=MAX_VERIFIER_CELL_STEPS,
         )
@@ -455,16 +457,26 @@ class VLCoreNativeRule90Realizer:
 
 
 class PythonRule90Verifier:
-    """Independent stepwise reference verifier for the native Frobenius kernel."""
+    """Backend-neutral stepwise reference verifier for exact periodic Rule 90."""
 
-    def __init__(self, realizer: VLCoreNativeRule90Realizer) -> None:
-        if not isinstance(realizer, VLCoreNativeRule90Realizer):
-            raise ContractError("Rule 90 verifier requires a VLCoreNativeRule90Realizer")
-        self._realizer_spec = realizer.spec
+    def __init__(self, realizer: RealizerSpec | Any) -> None:
+        realizer_spec = (
+            realizer
+            if isinstance(realizer, RealizerSpec)
+            else getattr(realizer, "spec", None)
+        )
+        if (
+            not isinstance(realizer_spec, RealizerSpec)
+            or VLCoreNativeRule90Realizer.OPERATION not in realizer_spec.capabilities
+        ):
+            raise ContractError(
+                "Rule 90 verifier requires a RealizerSpec declaring the periodic-ring operation"
+            )
+        self._realizer_spec = realizer_spec
         self._spec = VerifierSpec(
             verifier_id="structural-vision.python-rule90-stepwise-verifier",
-            revision="1",
-            realizer_digest=realizer.spec.digest,
+            revision="2-backend-neutral",
+            realizer_digest=realizer_spec.digest,
             capabilities=(VLCoreNativeRule90Realizer.OPERATION,),
         )
         self.last_failure: str | None = None
