@@ -62,6 +62,8 @@ Tensor payload windows use `store_blob` and are linked by immutable journal reco
 
 `put_receipt` admits an `ObservationReceipt` after its content identity verifies. `get_receipt` rechecks the nested receipt digest before returning the serialized receipt.
 
+Causal model state uses the typed `put_model_state()`, `get_model_state()`, and `restore_model_state()` methods. The journal record binds a `ModelStateSnapshot` to its capture receipt, input-prefix SourceRef, ModelGround, graph, realizer, tensor payload digest, and immediate parent position. Restore verifies each 4 KiB page and the complete tensor digest, then returns a bounded page-backed reader. See [Causal model-state memory](model-state.md).
+
 These helpers protect artifact shape and identity. Ground certification, observer evidence, and receiver execution authority remain distinct contracts supplied by their respective producers and realizers.
 
 ## Deterministic cache
