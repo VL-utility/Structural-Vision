@@ -63,7 +63,7 @@ class SourceRef:
         if self.scope in {SourceScope.VERIFIED_RANGE, SourceScope.OBSERVED_RANGE} and (
             start is None or end is None
         ):
-            raise ContractError("range-scoped sources require byte_start and byte_end")
+            raise ContractError("verified-range and observed-range sources require byte_start and byte_end")
 
     @classmethod
     def from_bytes(
