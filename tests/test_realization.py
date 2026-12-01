@@ -72,6 +72,8 @@ def test_python_finite_realizer_executes_and_independently_replays():
     assert report.selection.feasible == report.selection.pareto_frontier
     assert report.response.measured_resources.within(request.intention.budget)
     assert report.verification_latency_ns >= 0
+    assert report.verifier.realizer_digest == realizer.spec.digest
+    assert report.verifier.digest != realizer.spec.digest
 
 
 def test_realizer_registry_refuses_unsupported_operation():
@@ -310,3 +312,13 @@ def test_verifier_registry_checkpoint_is_preflighted_before_any_restore():
     with pytest.raises(RealizationError, match="rejected its checkpoint"):
         second.restore(checkpoint)
     assert rejecting.restore_calls == 0
+
+
+def test_verifier_registration_rejects_a_different_realizer_identity():
+    first = PythonFiniteObserverRealizer()
+    second = WrongRequestDigestRealizer()
+    registry = RealizerRegistry()
+    registry.register(first)
+    verifier = PythonFiniteObserverVerifier(second)
+    with pytest.raises(ContractError, match="not bound"):
+        registry.register_verifier(verifier)
