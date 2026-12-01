@@ -17,7 +17,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: VL-utility/The-Virtual-Layer
-          ref: bbd1e4a113a2b4d5980012ff9b065ea9bcf5a179
+          ref: 041224fedc18d61e8e626f0bad2ea899368229b3
           path: .deps/The Virtual Layer
 
       - name: Set up Python
