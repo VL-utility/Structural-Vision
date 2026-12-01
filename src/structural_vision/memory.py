@@ -335,7 +335,10 @@ class MemoryOperationScope:
             resources = ResourceVector(
                 latency_ns=max(0, time.perf_counter_ns() - self._started_ns),
                 bytes_read=io.bytes_read,
-                verification_ops=io.page_read_ops + recovery.objects_verified + recovery.checkpoint_verifications,
+                verification_ops=(
+                    io.page_read_ops + recovery.journal_events_replayed
+                    + recovery.objects_verified + recovery.checkpoint_verifications
+                ),
                 recovery_ops=recovery.recovery_ops,
             )
             self.receipt = MemoryOperationReceipt(
