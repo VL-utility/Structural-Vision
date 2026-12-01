@@ -119,6 +119,18 @@ from .f32_linear import (
     fraction_to_f32_bytes,
 )
 from .streaming import LatencyBreakdown, OnlineObserver, StreamRoute, StreamStep
+from .vlcore import (
+    MAX_RULE90_CELLS,
+    MAX_VERIFIER_CELL_STEPS,
+    RULE90_GROUND_SCHEMA,
+    RULE90_OUTPUT_DOMAIN,
+    PythonRule90Verifier,
+    Rule90Ground,
+    Rule90GroundRefused,
+    VLCoreNativeRule90Realizer,
+    VLCoreUnavailable,
+    make_rule90_request,
+)
 from .realization import (
     DEFAULT_COST_PREFERENCE,
     PythonFiniteObserverRealizer,
@@ -225,6 +237,16 @@ __all__ = [
     "RealizerSelection",
     "RealizerSelectionError",
     "RealizerVerificationError",
+    "MAX_RULE90_CELLS",
+    "MAX_VERIFIER_CELL_STEPS",
+    "RULE90_GROUND_SCHEMA",
+    "RULE90_OUTPUT_DOMAIN",
+    "PythonRule90Verifier",
+    "Rule90Ground",
+    "Rule90GroundRefused",
+    "VLCoreNativeRule90Realizer",
+    "VLCoreUnavailable",
+    "make_rule90_request",
     "Relationship",
     "RepresentationRef",
     "ResourceVector",
