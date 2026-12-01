@@ -183,6 +183,8 @@ def build_ipv4_datagram(
     identification: int = 0x1234,
 ) -> bytes:
     """Construct a minimal IPv4 datagram for tests and fixtures."""
+    if type(payload) is not bytes:
+        raise DataGroundRefused("IPv4 payload must be immutable bytes")
     source_bytes = ipaddress.IPv4Address(source).packed
     destination_bytes = ipaddress.IPv4Address(destination).packed
     total_length = 20 + len(payload)
@@ -322,6 +324,8 @@ class DataGroundEnvelope:
         views = dict(self.candidate_views)
         if any(name != view.lens.kind for name, view in views.items()):
             raise DataGroundRefused("candidate view keys must match their lens kind")
+        if any(view.source.digest != self.source.digest for view in views.values()):
+            raise DataGroundRefused("candidate views must share the envelope source identity")
         if self.interpretation_selected is not None and self.interpretation_selected not in views:
             raise DataGroundRefused("selected interpretation must be a candidate view")
         frozen_views = MappingProxyType(dict(sorted(views.items())))
@@ -370,6 +374,11 @@ class DataGround:
         observed_digest = hashlib.sha256(self.data).hexdigest()
         if observed_digest != self.source.content_digest:
             raise DataGroundRefused("SourceRef digest does not identify the supplied byte window")
+        if self.source.scope is SourceScope.VERIFIED_RANGE:
+            start = self.source.locator.get("byte_start")
+            end = self.source.locator.get("byte_end")
+            if end - start != len(self.data):
+                raise DataGroundRefused("verified-range locator length differs from the observed byte window")
 
     @classmethod
     def from_bytes(
@@ -403,8 +412,8 @@ class DataGround:
 
     def to_observation(self, *, window_size: int = 512) -> Observation:
         """Create the existing Structural Vision byte observation with source binding."""
-        if type(window_size) is not int or window_size < 1:
-            raise DataGroundRefused("window_size must be a positive integer")
+        if type(window_size) is not int or not 1 <= window_size <= MAX_WINDOW:
+            raise DataGroundRefused(f"window_size must be between 1 and {MAX_WINDOW}")
         base = BytesAdapter(window_size=window_size, max_bytes=MAX_WINDOW).observe(
             self.data, source=self.source.source_id
         )
@@ -498,8 +507,13 @@ class DataGround:
     def candidate_views(self, lenses: Sequence[str] = SUPPORTED_LENSES) -> DataGroundEnvelope:
         if isinstance(lenses, (str, bytes)):
             raise DataGroundRefused("lenses must be a sequence of lens names")
+        selected_lenses = tuple(lenses)
+        if len(selected_lenses) != len(set(selected_lenses)):
+            raise DataGroundRefused("candidate lens names must be unique")
+        if any(type(name) is not str or name not in SUPPORTED_LENSES for name in selected_lenses):
+            raise DataGroundRefused("candidate lens list contains an unsupported lens")
         views: dict[str, LensView] = {}
-        for name in lenses:
+        for name in selected_lenses:
             try:
                 view = self.interpret(DataLens(name))
             except (DataGroundRefused, ContractError):
