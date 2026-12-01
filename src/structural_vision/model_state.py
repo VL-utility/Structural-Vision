@@ -22,8 +22,8 @@ from .storage import BlobRef, ContentAddressedPageStore, PAGE_SIZE
 
 
 MODEL_STATE_TENSOR_SCHEMA = "structural-vision.model-state-tensor.v1"
-MODEL_STATE_SNAPSHOT_SCHEMA = "structural-vision.model-state-snapshot.v1"
-MODEL_STATE_RECORD_SCHEMA = "structural-vision.memory-model-state.v1"
+MODEL_STATE_SNAPSHOT_SCHEMA = "structural-vision.model-state-snapshot.v2"
+MODEL_STATE_RECORD_SCHEMA = "structural-vision.memory-model-state.v2"
 MODEL_STATE_KINDS = frozenset({
     "recurrent",
     "kv-cache",
