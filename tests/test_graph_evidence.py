@@ -281,6 +281,7 @@ def test_graph_lift_receipt_from_dict_rejects_tampered_nested_range_evidence():
 
 def test_graph_lift_requires_complete_tensor_range_cover_before_receipting():
     header, _model_ground, graph = fixture_model_graph()
+    raw = struct.pack("<6f", 1.0, -2.0, 3.5, 4.25, 0.5, -0.5)
     with pytest.raises(TensorStreamRefused, match="cover"):
         assemble_tensor_windows(
             header,
@@ -295,15 +296,10 @@ def test_graph_lift_refuses_observed_bytes_whose_source_digest_was_not_updated()
     streams = list(fixture_streams(header))
     stream = streams[0]
     original = stream.windows[0]
-    forged = type(original)(
-        data=b"tampered!",
-        source=original.source,
-    )
     with pytest.raises(DataGroundRefused, match="SourceRef digest"):
-        assemble_tensor_windows(
-            header,
-            "weight",
-            (forged, stream.windows[1]),
+        type(original)(
+            data=b"tampered!",
+            source=original.source,
         )
 
 
