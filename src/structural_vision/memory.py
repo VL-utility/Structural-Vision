@@ -805,7 +805,6 @@ class PersistentStructuralMemory:
             raise MemoryIntegrityError("ObservationReceipt digest mismatch")
         return receipt
 
-    @staticmethod
     def put_operation_receipt(
         self,
         key: str,
