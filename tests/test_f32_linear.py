@@ -9,7 +9,6 @@ import pytest
 from structural_vision import (
     DataGround,
     ModelGroundSpec,
-    MAX_HEADER_BYTES,
     NeuralGraphRefused,
     NeuralGraphSpec,
     NeuralOperatorNode,
