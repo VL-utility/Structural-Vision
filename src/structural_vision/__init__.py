@@ -87,6 +87,17 @@ from .tensor_stream import (
     TensorWindowStream,
     assemble_tensor_windows,
 )
+from .f32_linear import (
+    F32_LINEAR_OPERATION,
+    F32_LINEAR_SEMANTICS,
+    F32LinearPlan,
+    F32LinearRealizationError,
+    F32LinearRealizer,
+    F32LinearRefused,
+    F32LinearVerifier,
+    fraction_to_f32_bits,
+    fraction_to_f32_bytes,
+)
 from .streaming import LatencyBreakdown, OnlineObserver, StreamRoute, StreamStep
 from .realization import (
     DEFAULT_COST_PREFERENCE,
@@ -188,6 +199,15 @@ __all__ = [
     "StructuralVision",
     "TableAdapter",
     "TextAdapter",
+    "F32_LINEAR_OPERATION",
+    "F32_LINEAR_SEMANTICS",
+    "F32LinearPlan",
+    "F32LinearRealizationError",
+    "F32LinearRealizer",
+    "F32LinearRefused",
+    "F32LinearVerifier",
+    "fraction_to_f32_bits",
+    "fraction_to_f32_bytes",
     "TENSOR_STREAM_SCHEMA",
     "TensorStreamRefused",
     "TensorWindowStream",
