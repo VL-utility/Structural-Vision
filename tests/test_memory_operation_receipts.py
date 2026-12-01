@@ -109,19 +109,51 @@ def test_operation_receipt_round_trips_through_structural_memory(tmp_path):
     assert restored.to_dict() == receipt.to_dict()
 
 
-def test_operation_receipt_rejects_inconsistent_aggregated_costs():
-    memory = PersistentStructuralMemory.__new__(PersistentStructuralMemory)
-    # Construct a valid receipt through an ordinary operation, then tamper only
-    # with a derived total while leaving the component counters untouched.
-    from pathlib import Path
-    import tempfile
+def test_operation_receipt_rejects_inconsistent_aggregated_costs(tmp_path):
+    memory = PersistentStructuralMemory(tmp_path / "memory")
+    with memory.measure("memory.keys") as measured:
+        result = memory.keys()
+        measured.record_result(list(result))
+    payload = measured.receipt.to_dict()
+    payload["io"]["bytes_written"] += 1
+    with pytest.raises(MemoryIntegrityError, match="totals do not match"):
+        type(measured.receipt).from_dict(payload)
 
-    with tempfile.TemporaryDirectory() as directory:
-        instance = PersistentStructuralMemory(Path(directory))
-        with instance.measure("memory.keys") as measured:
-            result = instance.keys()
-            measured.record_result(list(result))
-        payload = measured.receipt.to_dict()
-        payload["io"]["bytes_written"] += 1
-        with pytest.raises(MemoryIntegrityError, match="totals do not match"):
-            type(measured.receipt).from_dict(payload)
+
+def test_measured_open_accounts_for_startup_replay_and_checkpoint_validation(tmp_path):
+    root = tmp_path / "memory"
+    memory = PersistentStructuralMemory(root)
+    memory.put("ground/main", {"value": 1}, expected_revision=0)
+    memory.checkpoint()
+
+    reopened, receipt = PersistentStructuralMemory.open_measured(root)
+    assert receipt.operation == "memory.open"
+    assert receipt.status == "success"
+    assert receipt.verify()
+    assert receipt.io.journal_read_ops == 1
+    assert receipt.io.journal_bytes_read == memory.journal_path.stat().st_size
+    assert receipt.io.object_read_ops == 1
+    assert receipt.recovery.restore_runs == 1
+    assert receipt.recovery.journal_events_replayed == 1
+    assert receipt.recovery.objects_verified == 1
+    assert receipt.recovery.checkpoint_verifications == 1
+    assert receipt.resources.bytes_read == receipt.io.bytes_read
+    assert receipt.resources.recovery_ops == receipt.recovery.recovery_ops
+    assert reopened.get("ground/main") == {"value": 1}
+
+
+def test_measured_binary_read_binds_content_digest_without_materializing_json(tmp_path):
+    memory = PersistentStructuralMemory(tmp_path / "memory")
+    payload = bytes(range(256)) * 8
+    blob = memory.store_blob(payload)
+
+    with memory.measure("memory.load_blob") as measured:
+        restored = memory.load_blob(blob)
+        measured.record_result(restored)
+
+    receipt = measured.receipt
+    assert receipt is not None
+    assert receipt.verify()
+    assert receipt.result_digest is not None
+    assert receipt.io.page_read_ops == 1
+    assert receipt.io.page_bytes_read == len(payload) + 4
