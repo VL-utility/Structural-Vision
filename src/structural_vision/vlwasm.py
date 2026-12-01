@@ -61,7 +61,7 @@ class VLWasmRule90Realizer:
             binary = path.read_bytes()
             engine = wasmtime.Engine()
             module = wasmtime.Module(engine, binary)
-            imports = tuple(module.imports)
+            imports = tuple(module.imports())
             if imports:
                 names = ", ".join(
                     f"{item.module}.{item.name}" for item in imports
