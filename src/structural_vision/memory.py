@@ -15,6 +15,7 @@ from .contracts import (
     canonical_bytes,
     canonical_digest,
 )
+from .model_ground import ModelGroundSpec
 from .storage import (
     BlobRef,
     ContentAddressedPageStore,
@@ -389,6 +390,44 @@ class PersistentStructuralMemory:
         if spec.digest != value.get("ground_digest"):
             raise MemoryIntegrityError("GroundSpec canonical digest mismatch")
         return spec
+
+    def put_model_ground(
+        self,
+        key: str,
+        model_ground: ModelGroundSpec,
+        *,
+        expected_revision: int,
+    ) -> MemoryRevision:
+        """Store a validated model Ground and its source-bound tensor directory."""
+        if not isinstance(model_ground, ModelGroundSpec):
+            raise MemoryAdmissionError("put_model_ground requires a ModelGroundSpec")
+        value = {
+            "schema": "structural-vision.memory-model-ground.v1",
+            "model_ground": model_ground.to_dict(),
+            "model_ground_digest": model_ground.digest,
+        }
+        return self.put(key, value, expected_revision=expected_revision)
+
+    def get_model_ground(
+        self,
+        key: str,
+        *,
+        revision: int | None = None,
+    ) -> dict[str, Any]:
+        """Load a canonical ModelGroundSpec record and verify its immutable digest."""
+        value = self.get(key, revision=revision)
+        if (
+            not isinstance(value, dict)
+            or value.get("schema") != "structural-vision.memory-model-ground.v1"
+        ):
+            raise MemoryIntegrityError("memory object is not a ModelGroundSpec record")
+        model_ground = value.get("model_ground")
+        if not isinstance(model_ground, dict) or model_ground.get("schema") != ModelGroundSpec.SCHEMA:
+            raise MemoryIntegrityError("ModelGroundSpec payload is malformed")
+        expected = canonical_digest(ModelGroundSpec.SCHEMA, model_ground)
+        if value.get("model_ground_digest") != expected:
+            raise MemoryIntegrityError("ModelGroundSpec canonical digest mismatch")
+        return model_ground
 
     def put_receipt(
         self,

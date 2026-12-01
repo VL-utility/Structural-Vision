@@ -57,6 +57,15 @@ from .finite_observer import (
     FiniteGroundRefused,
     FiniteObserverResult,
 )
+from .model_ground import (
+    DTYPE_WIDTHS,
+    MAX_HEADER_BYTES,
+    ModelFileRef,
+    ModelGroundRefused,
+    ModelGroundSpec,
+    SafetensorsHeader,
+    TensorDescriptor,
+)
 from .models import Observation, ObservationUnit, Provenance, Relationship
 from .quotient import (
     FiniteObservationSystem,
@@ -92,6 +101,13 @@ __all__ = [
     "MemoryErrorBase",
     "MemoryIntegrityError",
     "MemoryRevision",
+    "DTYPE_WIDTHS",
+    "MAX_HEADER_BYTES",
+    "ModelFileRef",
+    "ModelGroundRefused",
+    "ModelGroundSpec",
+    "SafetensorsHeader",
+    "TensorDescriptor",
     "PersistentStructuralMemory",
     "StorageError",
     "StorageIntegrityError",
