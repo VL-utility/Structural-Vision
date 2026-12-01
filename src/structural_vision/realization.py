@@ -535,7 +535,9 @@ class RealizerRegistry:
             raise RealizerVerificationError("independent verifier raised an error") from exc
         verification_latency = time.perf_counter_ns() - started
         if verified is not True:
-            raise RealizerVerificationError("independent verifier rejected the result")
+            reason = getattr(verifier, "last_failure", None)
+            suffix = f": {reason}" if reason else ""
+            raise RealizerVerificationError("independent verifier rejected the result" + suffix)
 
         try:
             return RealizationReport(
@@ -652,6 +654,7 @@ class PythonFiniteObserverVerifier:
     """Independent replay verifier for the Python finite-observer realizer."""
 
     def __init__(self, realizer: PythonFiniteObserverRealizer) -> None:
+        self.last_failure: str | None = None
         if not isinstance(realizer, PythonFiniteObserverRealizer):
             raise ContractError("Python verifier requires a PythonFiniteObserverRealizer")
         self._realizer_spec = realizer.spec
@@ -718,18 +721,23 @@ class PythonFiniteObserverVerifier:
                     queue.append((next_left, next_right, (*word, action)))
         return None
 
+    def _reject(self, reason: str) -> bool:
+        self.last_failure = reason
+        return False
+
     def verify(self, request: RealizationRequest, response: RealizationResponse) -> bool:
+        self.last_failure = None
         if not self.supports(response.realizer, request):
-            return False
+            return self._reject("request/backend pair unsupported")
         if response.request_digest != request.digest:
-            return False
+            return self._reject("request digest mismatch")
         if (
             response.receipt.intention.digest != request.intention.digest
             or response.receipt.source.digest != request.data_ground.source.digest
             or response.receipt.ground.digest != request.intention.ground.digest
             or response.receipt.status.value != "exact"
         ):
-            return False
+            return self._reject("receipt identity/status mismatch")
         try:
             document = FiniteGroundDocument.from_data_ground(request.data_ground)
             payload = thaw_json(response.output_payload)
@@ -739,26 +747,26 @@ class PythonFiniteObserverVerifier:
                 "actions", "refinement_rounds", "state_count", "register_width",
             }
             if not isinstance(payload, dict) or set(payload) != required:
-                return False
+                return self._reject("output schema fields mismatch")
             if payload["schema"] != "structural-vision.finite-observer-result.v1":
-                return False
+                return self._reject("output schema identifier mismatch")
             if payload["source_ref_digest"] != request.data_ground.source.digest:
-                return False
+                return self._reject("source digest mismatch")
             if payload["ground_ref"] != document.ground.ref.to_dict():
-                return False
+                return self._reject("Ground reference mismatch")
             if payload["projection"] != list(request.intention.projection):
-                return False
+                return self._reject("projection mismatch")
             if payload["actions"] != list(document.actions):
-                return False
+                return self._reject("action alphabet mismatch")
             state_count = payload["state_count"]
             representatives = payload["representatives"]
             block_rows = payload["block_of"]
             if type(state_count) is not int or state_count < 1:
-                return False
+                return self._reject("state count invalid")
             if not isinstance(representatives, list) or len(representatives) != state_count:
-                return False
+                return self._reject("representative count mismatch")
             if not isinstance(block_rows, list) or len(block_rows) != len(document.states):
-                return False
+                return self._reject("block row count mismatch")
             block_of: dict[str, int] = {}
             for row in block_rows:
                 if (
@@ -769,17 +777,18 @@ class PythonFiniteObserverVerifier:
                     or row[0] in block_of
                     or not 0 <= row[1] < state_count
                 ):
-                    return False
+                    return self._reject("malformed block mapping row")
                 block_of[row[0]] = row[1]
             if set(block_of) != set(document.states):
-                return False
+                return self._reject("block mapping does not cover source states")
             if set(block_of.values()) != set(range(state_count)):
-                return False
+                return self._reject("block IDs are not contiguous")
+
             expected_representatives = []
             for block in range(state_count):
                 members = [state for state in document.states if block_of[state] == block]
                 if not members:
-                    return False
+                    return self._reject(f"empty quotient block {block}")
                 expected_representatives.append(members[0])
                 selected_outputs = {
                     tuple(
@@ -789,14 +798,15 @@ class PythonFiniteObserverVerifier:
                     for state in members
                 }
                 if len(selected_outputs) != 1:
-                    return False
+                    return self._reject(f"output disagreement within quotient block {block}")
                 for state in members:
                     for action in document.actions:
                         target_block = block_of[document.transitions[state][action]]
                         if target_block != block_of[document.transitions[members[0]][action]]:
-                            return False
+                            return self._reject(f"transition congruence failure in block {block}")
             if representatives != expected_representatives:
-                return False
+                return self._reject("representative ordering or identity mismatch")
+
             projected = {
                 state: canonical_bytes([
                     _value_json(document.outputs[state][field])
@@ -816,39 +826,40 @@ class PythonFiniteObserverVerifier:
             )
             expected_observations = [projected[state] for state in representatives]
             if payload["observations"] != expected_observations:
-                return False
+                return self._reject("quotient observation vector mismatch")
             transitions = payload["transitions"]
             if (
                 not isinstance(transitions, list)
                 or len(transitions) != state_count
                 or any(not isinstance(row, list) or len(row) != len(document.actions) for row in transitions)
             ):
-                return False
+                return self._reject("quotient transition matrix shape mismatch")
             for block, representative in enumerate(representatives):
                 expected_row = [
                     block_of[document.transitions[representative][action]]
                     for action in document.actions
                 ]
                 if transitions[block] != expected_row:
-                    return False
+                    return self._reject(f"quotient transition row mismatch for block {block}")
+
             width = max(0, (state_count - 1).bit_length())
             if type(payload["register_width"]) is not int or payload["register_width"] != width:
-                return False
+                return self._reject("register width mismatch")
             if type(payload["refinement_rounds"]) is not int or payload["refinement_rounds"] < 0:
-                return False
+                return self._reject("refinement round count invalid")
 
             expected_witnesses = []
             for left_index, left in enumerate(representatives):
                 for right in representatives[left_index + 1:]:
                     word = self._shortest_distinguishing_word(system, left, right)
                     if word is None:
-                        return False
+                        return self._reject(f"quotient blocks {left!r} and {right!r} lack a distinguishing word")
                     expected_witnesses.append(canonical_digest(
                         "structural-vision.distinguishing-word.v1",
                         {"left": left, "right": right, "word": list(word)},
                     ))
             if tuple(expected_witnesses) != response.receipt.witnesses:
-                return False
+                return self._reject("distinguishing witness sequence mismatch")
 
             expected_representation = RepresentationRef.from_payload(
                 "structural-vision.finite-projected-observation",
@@ -861,17 +872,19 @@ class PythonFiniteObserverVerifier:
                 },
             )
             if response.receipt.representation.digest != expected_representation.digest:
-                return False
+                return self._reject("representation identity mismatch")
             expected_output_digest = canonical_digest(
                 "structural-vision.finite-observer-output.v1", payload
             )
-            return (
-                response.output_digest == expected_output_digest
-                and response.receipt.output_digest == expected_output_digest
-                and response.receipt.verify()
-            )
-        except (ContractError, FiniteGroundRefused, KeyError, TypeError, ValueError):
-            return False
+            if response.output_digest != expected_output_digest:
+                return self._reject("response output digest mismatch")
+            if response.receipt.output_digest != expected_output_digest:
+                return self._reject("receipt output digest mismatch")
+            if not response.receipt.verify():
+                return self._reject("receipt integrity mismatch")
+            return True
+        except (ContractError, FiniteGroundRefused, KeyError, TypeError, ValueError) as exc:
+            return self._reject(f"verification raised {type(exc).__name__}: {exc}")
 
     def checkpoint(self) -> Mapping[str, Any]:
         return {
