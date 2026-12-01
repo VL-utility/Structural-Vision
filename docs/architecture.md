@@ -2,6 +2,8 @@
 
 Structural Vision separates source acquisition, structural observation, latent representation, prediction, and action.
 
+The ecosystem-level design extends this observer into a Ground, intention, memory, and realization architecture. See the [unified ecosystem architecture](ecosystem/architecture.md) and [consolidation roadmap](ecosystem/roadmap.md).
+
 ## Batch path
 
 1. A modality adapter turns supplied bytes or text into an Observation.
