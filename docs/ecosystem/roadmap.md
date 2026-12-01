@@ -124,23 +124,28 @@ Converge E-CPU Structural Memory and The Virtual Layer's persistent storage mech
 
 **Goal:** make Ground navigation independent of a particular host while retaining receiver-owned execution authority.
 
-- [ ] Define the realizer protocol: capability declaration, accepted contracts, execute, verify, resource receipt, checkpoint, and recovery.
-- [ ] Add the pure Python reference realizer.
+- [x] Define the realizer protocol: capability declaration, accepted operations, estimate, execute, resource receipt, and checkpoint/recovery.
+- [x] Define a separate verifier protocol with its own identity, supported operation set, checkpoint, and restore contract.
+- [x] Add the pure Python finite-observer realizer and product-state BFS verifier.
 - [ ] Integrate The Virtual Layer's Rust `vl-core` as an optional native realizer.
 - [ ] Integrate the import-free WASM build and verify its module contract.
 - [ ] Add optional CUDA/accelerator adapters with explicit numerical precision and fallback semantics.
 - [ ] Connect E-CPU MailCPU/HeadlessOS/Hypervisor as a separate stateful and distributed realizer.
 - [ ] Preserve VL-64 as a constrained profile with the same source and observer contracts.
-- [ ] Add backend selection by feasibility and Pareto cost, followed by result verification.
+- [x] Add feasibility filtering, componentwise Pareto selection, and result verification.
 
 **Acceptance tests**
 
-- Differential parity across backends for exact deterministic operations.
-- Typed precision and error-enclosure reports for approximate numerical paths.
-- Resource budgets enforced before execution and at commit.
-- Authority and effect policy checked by the receiving realizer.
-- No backend can upgrade an epistemic result merely by producing a receipt.
-- Recovery and placement changes preserve semantic identities and accepted state.
+- [ ] Differential parity across Python, Rust, WASM, and accelerator backends for exact deterministic operations.
+- [ ] Typed precision and error-enclosure reports for approximate numerical paths.
+- [x] Resource estimates are checked before execution; execution and verifier latency are checked against the intention budget.
+- [ ] Receiver-owned authority and effect policy for stateful and external operations.
+- [x] Separate verifier identity is bound to the selected realizer and its requested operation.
+- [x] Source, Ground, intention, selected realizer, representation, output digest, and receipt integrity are verified.
+- [x] Registry checkpoints bind exact backend/verifier identities, validate all snapshots, and then delegate restoration.
+- [ ] Recovery and placement changes preserve semantic identities and accepted state across heterogeneous hosts.
+
+**Implemented protocol:** `realization.py`, `tests/test_realization.py`, `docs/realization.md`, and `examples/realization.py`. The Python reference path is the first conformance target for native and distributed realizers.
 
 ## M6 — Model and learned-system Grounds
 

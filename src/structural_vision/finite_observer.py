@@ -19,6 +19,7 @@ from .contracts import (
     canonical_bytes,
     canonical_digest,
 )
+from .contracts.canonical import thaw_json
 from .data_ground import MAX_WINDOW, DataGround, DataLens, LensView, _value_json
 from .contracts.canonical import freeze_mapping
 from .models import Observation
@@ -195,6 +196,7 @@ class FiniteGroundDocument:
         *,
         budget: ResourceVector | None = None,
         realizer: RealizerSpec | None = None,
+        intention: ObserverIntention | None = None,
     ) -> FiniteObserverResult:
         """Form and verify the exact coarsest quotient for one output projection."""
         if isinstance(projection, (str, bytes)):
@@ -205,15 +207,37 @@ class FiniteGroundDocument:
         if any(type(field) is not str or field not in self.output_fields for field in selected):
             raise FiniteGroundRefused("projection contains an undeclared observation field")
 
-        budget_value = budget or ResourceVector(
-            latency_ns=60_000_000_000,
-            compute_ops=10_000_000,
-            memory_bytes=64 * 1024 * 1024,
-            bytes_read=MAX_WINDOW,
-            communication_bytes=0,
-            verification_ops=10_000_000,
-            recovery_ops=1_000_000,
-        )
+        if intention is not None:
+            if not isinstance(intention, ObserverIntention):
+                raise FiniteGroundRefused("intention must be an ObserverIntention")
+            if budget is not None and budget.digest != intention.budget.digest:
+                raise FiniteGroundRefused("explicit budget differs from the supplied intention budget")
+            budget_value = intention.budget
+            expected_observation = {
+                "kind": "finite-future-observation",
+                "fields": list(selected),
+                "equivalence": "all-finite-action-words",
+            }
+            if (
+                intention.ground.digest != self.ground.ref.digest
+                or intention.subject.digest != self.data_ground.source.digest
+                or intention.projection != selected
+                or intention.action_alphabet != self.actions
+                or intention.coordinate_domain != "finite-action-word.v1"
+                or intention.horizon is not None
+                or thaw_json(intention.observation) != expected_observation
+            ):
+                raise FiniteGroundRefused("ObserverIntention does not match this finite Ground and projection")
+        else:
+            budget_value = budget or ResourceVector(
+                latency_ns=60_000_000_000,
+                compute_ops=10_000_000,
+                memory_bytes=64 * 1024 * 1024,
+                bytes_read=MAX_WINDOW,
+                communication_bytes=0,
+                verification_ops=10_000_000,
+                recovery_ops=1_000_000,
+            )
         if len(self.data_ground.data) > budget_value.bytes_read:
             raise FiniteGroundRefused("observed source exceeds the intention byte-read budget")
 
@@ -256,7 +280,7 @@ class FiniteGroundDocument:
                 "outputs": projected,
             },
         )
-        intention = ObserverIntention(
+        intention_value = intention or ObserverIntention(
             ground=self.ground.ref,
             subject=self.data_ground.source,
             task="minimize-future-observer",
@@ -305,7 +329,7 @@ class FiniteGroundDocument:
             source=self.data_ground.source,
             representation=representation,
             ground=self.ground.ref,
-            intention=intention,
+            intention=intention_value,
             realizer=realizer,
             status=EpistemicStatus.EXACT,
             output_digest=output_digest,
@@ -327,7 +351,7 @@ class FiniteGroundDocument:
             source_observation=self.source_observation,
             lens_view=self.lens_view,
             ground=self.ground,
-            intention=intention,
+            intention=intention_value,
             system=system,
             quotient=quotient,
             receipt=receipt,

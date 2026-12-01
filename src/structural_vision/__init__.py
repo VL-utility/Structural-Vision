@@ -1,5 +1,24 @@
 """Structural Vision: inspect data as structure, not merely as rendered media."""
 
+from .cache import (
+    CacheIdentity,
+    admit_cached_receipt,
+    get_cached_receipt,
+)
+from .memory import (
+    MemoryAdmissionError,
+    MemoryConflict,
+    MemoryErrorBase,
+    MemoryIntegrityError,
+    MemoryRevision,
+    PersistentStructuralMemory,
+)
+from .storage import (
+    BlobRef,
+    ContentAddressedPageStore,
+    StorageError,
+    StorageIntegrityError,
+)
 from .adapters import (
     BytesAdapter,
     HTMLAdapter,
@@ -31,25 +50,6 @@ from .data_ground import (
     LensView,
     build_ipv4_datagram,
 )
-from .cache import (
-    CacheIdentity,
-    admit_cached_receipt,
-    get_cached_receipt,
-)
-from .memory import (
-    MemoryAdmissionError,
-    MemoryConflict,
-    MemoryErrorBase,
-    MemoryIntegrityError,
-    MemoryRevision,
-    PersistentStructuralMemory,
-)
-from .storage import (
-    BlobRef,
-    ContentAddressedPageStore,
-    StorageError,
-    StorageIntegrityError,
-)
 from .engine import InspectionResult, StructuralVision
 from .finite_observer import (
     FINITE_GROUND_SCHEMA,
@@ -64,6 +64,23 @@ from .quotient import (
     minimize_future_observer,
 )
 from .streaming import LatencyBreakdown, OnlineObserver, StreamRoute, StreamStep
+from .realization import (
+    DEFAULT_COST_PREFERENCE,
+    PythonFiniteObserverRealizer,
+    PythonFiniteObserverVerifier,
+    RealizerVerifier,
+    VerifierSpec,
+    RealizationError,
+    RealizationReport,
+    RealizationRequest,
+    RealizationResponse,
+    Realizer,
+    RealizerCandidate,
+    RealizerRegistry,
+    RealizerSelection,
+    RealizerSelectionError,
+    RealizerVerificationError,
+)
 
 __all__ = [
     "BytesAdapter",
@@ -108,6 +125,21 @@ __all__ = [
     "OnlineObserver",
     "Provenance",
     "RealizerSpec",
+    "DEFAULT_COST_PREFERENCE",
+    "PythonFiniteObserverRealizer",
+    "PythonFiniteObserverVerifier",
+    "RealizerVerifier",
+    "VerifierSpec",
+    "RealizationError",
+    "RealizationReport",
+    "RealizationRequest",
+    "RealizationResponse",
+    "Realizer",
+    "RealizerCandidate",
+    "RealizerRegistry",
+    "RealizerSelection",
+    "RealizerSelectionError",
+    "RealizerVerificationError",
     "Relationship",
     "RepresentationRef",
     "ResourceVector",
@@ -123,4 +155,4 @@ __all__ = [
     "observe_payload",
 ]
 
-__version__ = "0.0.4"
+__version__ = "0.0.5"
