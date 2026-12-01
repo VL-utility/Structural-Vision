@@ -7,7 +7,11 @@ from typing import Any, Mapping
 
 from .contracts import (
     EpistemicStatus,
+    GroundRef,
+    ObserverIntention,
     ObservationReceipt,
+    RealizerSpec,
+    SourceRef,
     canonical_digest,
 )
 from .memory import (
@@ -151,13 +155,25 @@ def get_cached_receipt(
     body = {key: item for key, item in receipt.items() if key != "receipt_digest"}
     if receipt_digest != canonical_digest(ObservationReceipt.SCHEMA, body):
         raise MemoryIntegrityError("cached receipt digest mismatch")
-    if (
-        receipt.get("source", {}).get("schema") is None
-        or receipt.get("ground", {}).get("schema") is None
-        or receipt.get("intention", {}).get("schema") is None
-        or receipt.get("realizer", {}).get("schema") is None
-    ):
+    source = receipt.get("source")
+    ground = receipt.get("ground")
+    intention = receipt.get("intention")
+    realizer = receipt.get("realizer")
+    if not all(isinstance(item, dict) for item in (source, ground, intention, realizer)):
         raise MemoryIntegrityError("cached receipt is missing contract identities")
+    actual = {
+        "source_digest": canonical_digest(SourceRef.SCHEMA, source),
+        "ground_digest": canonical_digest(GroundRef.SCHEMA, ground),
+        "intention_digest": canonical_digest(ObserverIntention.SCHEMA, intention),
+        "realizer_digest": canonical_digest(RealizerSpec.SCHEMA, realizer),
+    }
+    for name, digest in actual.items():
+        if digest != getattr(identity, name):
+            raise MemoryIntegrityError(f"cached receipt {name} differs from its cache identity")
+    if receipt.get("evidence_scope") != identity.evidence_scope:
+        raise MemoryIntegrityError("cached receipt evidence scope differs from its cache identity")
+    if receipt.get("status") not in (EpistemicStatus.EXACT.value, EpistemicStatus.BOUNDED.value):
+        raise MemoryIntegrityError("cached receipt status is outside the cache admission policy")
     return receipt
 
 
