@@ -22,7 +22,7 @@ def shannon_entropy(values: Iterable[object]) -> float:
 
 
 def text_features(text: str) -> dict[str, float]:
-    """Return bounded, content-derived measurements without retaining the text."""
+    """Return bounded content-derived measurements while keeping raw text separate."""
     length = len(text)
     words = re.findall(r"\w+", text, flags=re.UNICODE)
     return {

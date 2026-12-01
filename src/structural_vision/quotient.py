@@ -32,7 +32,7 @@ class FiniteObservationSystem:
                 if key not in self.transitions:
                     raise ValueError("transition system must be total")
                 if self.transitions[key] not in self.states:
-                    raise ValueError("transition target is not a declared state")
+                    raise ValueError("transition target must belong to the declared state set")
 
 
 @dataclass(frozen=True, slots=True)
