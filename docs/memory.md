@@ -1,0 +1,121 @@
+# Durable structural memory
+
+Structural Vision stores source bytes, Grounds, receipts, and deterministic observation results through one persistent memory authority.
+
+## Storage layers
+
+### Content-addressed source pages
+
+`ContentAddressedPageStore` divides raw byte blobs into immutable 4 KiB pages. Each page identity is domain-separated and binds both the payload length and its SHA-256 digest after zero padding to the page width.
+
+A stored `BlobRef` contains the complete blob SHA-256, byte length, and ordered page digests. Reads verify each page's domain digest and its expected position-dependent length, then verify the reconstructed blob length and content digest.
+
+The page store supports exact range reads across page boundaries. An empty blob has a zero-page manifest with the SHA-256 digest of the empty byte string.
+
+### Content-addressed objects
+
+Ground specifications, receipts, and other JSON-compatible artifacts are encoded through the canonical contract serializer. The object filename is the SHA-256 digest of those exact canonical bytes. Reads verify the content digest and canonical encoding before returning an object.
+
+### Append-only revision journal
+
+`PersistentStructuralMemory` maintains:
+
+- immutable content-addressed JSON objects;
+- a global append-only `journal.jsonl`;
+- per-key monotonic revisions;
+- explicit parent-object digests;
+- a global event sequence;
+- a hash chain linking each event to the prior event;
+- an atomic checkpoint bound to a specific journal prefix;
+- an integrated CAS page store for byte material.
+
+Every write requires an `expected_revision`. The write is committed only when the current key revision equals that expected head. A different revision produces `MemoryConflict`.
+
+An identical latest object is idempotent and returns the existing revision. A changed object creates a new immutable object and journal event.
+
+## Recovery protocol
+
+On startup and before a memory operation, the registry:
+
+1. Reads the append-only journal.
+2. Truncates an unterminated final record to the preceding line boundary.
+3. Parses every complete record using strict UTF-8 JSON and duplicate-key rejection.
+4. Verifies canonical serialization, schema, global sequence, prior-event hash, and event digest.
+5. Checks per-key revision increments and parent-object lineage.
+6. Reads every referenced object and verifies its content digest and canonical encoding.
+7. Verifies any checkpoint against the exact journal sequence, head hash, and reconstructed key state.
+8. Publishes the restored in-memory index only after all checks pass.
+
+Complete malformed or hash-invalid records stop recovery with `MemoryIntegrityError`. Only an incomplete final record is discarded.
+
+A checkpoint is an atomic, checksummed snapshot of one journal prefix. The journal remains the source of truth; the checkpoint supplies a compact state assertion that is independently compared with the journal replay.
+
+The append operation flushes and fsyncs the complete journal record. If the append raises, the file is truncated to its pre-append size and fsynced before the failure is returned. Cross-process writes are serialized through native file locks and a process-local reentrant lock.
+
+## Typed artifact helpers
+
+`put_ground_spec` accepts a validated `GroundSpec` and stores its canonical payload and Ground digest. `get_ground_spec` reconstructs the typed object and recomputes the digest.
+
+`put_receipt` admits an `ObservationReceipt` after its content identity verifies. `get_receipt` rechecks the nested receipt digest before returning the serialized receipt.
+
+These helpers protect artifact shape and identity. Ground certification, observer evidence, and receiver execution authority remain distinct contracts supplied by their respective producers and realizers.
+
+## Deterministic cache
+
+A `CacheIdentity` includes:
+
+- source identity;
+- selected representation identity;
+- Ground identity;
+- observer intention identity;
+- realizer identity;
+- operation-contract digest;
+- evidence scope.
+
+Cache admission requires an internally valid receipt with `EXACT` or `BOUNDED` epistemic status and an operation declared both pure and deterministic. The stored entry contains the full identity and receipt. A repeated identical computation returns its existing immutable cache revision; a contradictory result under the same identity raises an integrity error.
+
+A cache hit is scoped to the precise source, interpretation, Ground, intention, realizer, operation, and evidence scope. Effectful operations, heuristic results, and unresolved observations do not enter this cache path.
+
+## API
+
+```python
+from pathlib import Path
+
+from structural_vision import (
+    DataGround,
+    PersistentStructuralMemory,
+)
+
+memory = PersistentStructuralMemory(Path(".structural-vision-memory"))
+
+source = DataGround.from_bytes(
+    b'{"states":["a","b"]}',
+    source_id="experiment:input",
+    revision="snapshot-1",
+)
+blob = memory.store_blob(source.data)
+
+revision = memory.put(
+    "experiment/source-ground",
+    {
+        "source_ref": source.source.to_dict(),
+        "data_ground_digest": source.digest,
+        "blob_ref": blob.to_dict(),
+    },
+    expected_revision=0,
+)
+
+memory.checkpoint()
+report = memory.verify()
+print(revision.revision, report["status"])
+```
+
+## Source lineage
+
+The storage implementation composes three predecessor ideas:
+
+- **The Virtual Layer:** 4 KiB content-addressed pages, on-disk digest verification, atomic replacement, cross-process file locking, and range-based page access.
+- **VL-Buildout:** immutable content-addressed objects, append-only hash-chained journal, torn-tail recovery, and checkpoint verification against journal history.
+- **E-CPU:** immutable structural descriptions, explicit revisions and parents, and separation between stored evidence and semantic admission.
+
+Structural Vision owns the combined schema and persistence authority; the predecessor systems remain source references and backend integration targets.
