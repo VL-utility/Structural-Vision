@@ -14,6 +14,7 @@ from structural_vision import (
     NeuralGraphSpec,
     NeuralOperatorNode,
     NeuralValueSpec,
+    MemoryIntegrityError,
     PersistentStructuralMemory,
     SafetensorsHeader,
 )
@@ -353,5 +354,5 @@ def test_native_qwen_checkpoint_digest_tampering_is_refused_before_storage(tmp_p
         parent_position=snapshot.parent_position,
         cursor=cursor,
     )
-    with pytest.raises(Exception, match="intention"):
+    with pytest.raises(MemoryIntegrityError, match="intention"):
         memory.put_model_state(forged, receipt, expected_revision=0)
