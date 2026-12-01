@@ -25,7 +25,7 @@ from structural_vision.neural_graph import (
 )
 
 
-def build_graph(architecture_claim, input_ids, node_specs):
+def build_graph(architecture_claim, input_ids, node_specs, *, graph_outputs=None):
     raw_header = {
         "w1": {"dtype": "F32", "shape": [1], "data_offsets": [0, 4]},
         "w2": {"dtype": "F32", "shape": [1], "data_offsets": [4, 8]},
@@ -90,7 +90,7 @@ def build_graph(architecture_claim, input_ids, node_specs):
         values=values,
         nodes=tuple(nodes),
         graph_inputs=tuple(input_ids),
-        graph_outputs=(node_specs[-1]["output"],),
+        graph_outputs=tuple(graph_outputs) if graph_outputs is not None else (node_specs[-1]["output"],),
     )
 
 
@@ -145,8 +145,8 @@ def multimodal_graph(claim="multimodal"):
         claim,
         ("text-input", "image-input"),
         (
-            {"node_id": "text-encoder", "operation": "encoder", "inputs": ("text-input", "p1"), "output": "text-embedding", "attributes": {"modality": "text"}},
-            {"node_id": "image-encoder", "operation": "encoder", "inputs": ("image-input", "p2"), "output": "image-embedding", "attributes": {"modality": "image"}},
+            {"node_id": "text-encoder", "operation": "encoder", "inputs": ("text-input", "p1"), "output": "text-embedding", "attributes": {"modality": "text", "modality_input": "text-input"}},
+            {"node_id": "image-encoder", "operation": "encoder", "inputs": ("image-input", "p2"), "output": "image-embedding", "attributes": {"modality": "image", "modality_input": "image-input"}},
             {"node_id": "cross-attention", "operation": "cross_attention", "inputs": ("text-embedding", "image-embedding"), "output": "y"},
         ),
     )
@@ -260,6 +260,7 @@ def test_disconnected_operator_nodes_do_not_satisfy_family_requirements():
             {"node_id": "unused-gelu", "operation": "gelu", "inputs": ("x",), "output": "dead"},
             {"node_id": "unused-linear", "operation": "linear", "inputs": ("dead", "p2"), "output": "dead2"},
         ),
+        graph_outputs=("y",),
     )
     assessment = assess_architecture_family(graph, contract_map()["dense-ffn"])
 
