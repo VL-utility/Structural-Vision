@@ -144,6 +144,56 @@ tests, and then compares the C ABI result with the independent Python verifier.
 Ordinary Python CI runs the adapter's source validation tests and skips native
 integration cases unless `VL_CORE_LIBRARY` is configured.
 
+## Optional import-free WASM Rule 90 adapter
+
+The companion `vlwasm.py` adapter executes the same
+`rule90.navigate.periodic-ring.u8.v1` operation through the import-free
+`vl-wasm` WebAssembly export. Install the optional runtime with:
+
+```bash
+python -m pip install "structural-vision[wasm]"
+```
+
+Build The Virtual Layer's pinned `vl-wasm` crate for
+`wasm32-unknown-unknown`. The integration workflow pins upstream commit
+`041224fedc18d61e8e626f0bad2ea899368229b3`, builds the module, runs its
+zero-import/1,001-case Node audit, and supplies the artifact through
+`VL_CORE_WASM` to the Python conformance tests.
+
+```python
+from structural_vision import (
+    VLWasmRule90Realizer,
+    PythonRule90Verifier,
+    RealizerRegistry,
+    make_rule90_request,
+)
+
+realizer = VLWasmRule90Realizer("path/to/vl_wasm.wasm")
+verifier = PythonRule90Verifier(realizer)
+registry = RealizerRegistry()
+registry.register(realizer, verifier=verifier)
+report = registry.realize(make_rule90_request([1, 0, 1, 0, 0], 19))
+assert report.response.verify()
+```
+
+The adapter verifies that the module has zero imports, binds the SHA-256 of
+the exact compiled bytes into its `RealizerSpec`, and exercises the module's
+SHA-256 export as an ABI sentinel. It uses the existing scratch-in pointer and
+in-place Rule 90 export. A lock serializes calls because a Wasmtime Store,
+Instance and scratch memory are shared.
+
+The same independent stepwise Python verifier used for native Rust checks the
+entire output and source/Ground/intention/representation/realizer/receipt
+provenance. Verification is bounded by the same two-million cell-step ceiling
+and the intention's verification budget.
+
+The measured resource vector contains native WebAssembly export latency,
+source bytes consumed, and the exact WebAssembly linear-memory size. The kernel
+operation count and fixed Rule 90 scratch requirement remain estimates or
+declared module properties, not fabricated CPU-operation or process-RAM
+measurements. Wasmtime engine overhead and host process high-water memory are
+not included.
+
 ## Backend integration path
 
 The protocol is designed for multiple implementations of the same operation contract:
