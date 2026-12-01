@@ -7,6 +7,7 @@ import hashlib
 import os
 from pathlib import Path
 import threading
+import time
 from typing import Any, Mapping
 
 from .contracts import (
@@ -16,6 +17,7 @@ from .contracts import (
     ObservationReceipt,
     ObserverIntention,
     RealizerSpec,
+    ResourceVector,
     SourceRef,
     canonical_bytes,
     canonical_digest,
@@ -61,6 +63,306 @@ class MemoryAdmissionError(MemoryErrorBase):
 
 
 @dataclass(frozen=True, slots=True)
+class MemoryIOCost:
+    """Application-visible disk I/O for one measured memory operation.
+
+    Counts serialized/page bytes passed through storage APIs, not physical
+    sectors, filesystem metadata, controller caches, or write amplification.
+    """
+
+    page_read_ops: int = 0
+    page_write_ops: int = 0
+    page_bytes_read: int = 0
+    page_bytes_written: int = 0
+    object_read_ops: int = 0
+    object_write_ops: int = 0
+    object_bytes_read: int = 0
+    object_bytes_written: int = 0
+    journal_read_ops: int = 0
+    journal_write_ops: int = 0
+    journal_truncate_ops: int = 0
+    journal_bytes_read: int = 0
+    journal_bytes_written: int = 0
+    journal_bytes_truncated: int = 0
+    checkpoint_read_ops: int = 0
+    checkpoint_write_ops: int = 0
+    checkpoint_bytes_read: int = 0
+    checkpoint_bytes_written: int = 0
+
+    def __post_init__(self) -> None:
+        for name in self.__dataclass_fields__:
+            value = getattr(self, name)
+            if type(value) is not int or value < 0:
+                raise MemoryErrorBase(f"{name} must be a non-negative integer")
+
+    @property
+    def bytes_read(self) -> int:
+        return self.page_bytes_read + self.object_bytes_read + self.journal_bytes_read + self.checkpoint_bytes_read
+
+    @property
+    def bytes_written(self) -> int:
+        return self.page_bytes_written + self.object_bytes_written + self.journal_bytes_written + self.checkpoint_bytes_written
+
+    @property
+    def disk_read_ops(self) -> int:
+        return self.page_read_ops + self.object_read_ops + self.journal_read_ops + self.checkpoint_read_ops
+
+    @property
+    def disk_write_ops(self) -> int:
+        return self.page_write_ops + self.object_write_ops + self.journal_write_ops + self.checkpoint_write_ops + self.journal_truncate_ops
+
+    def to_dict(self) -> dict[str, int]:
+        return {
+            **{name: getattr(self, name) for name in self.__dataclass_fields__},
+            "bytes_read": self.bytes_read,
+            "bytes_written": self.bytes_written,
+            "disk_read_ops": self.disk_read_ops,
+            "disk_write_ops": self.disk_write_ops,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class MemoryRecoveryCost:
+    """Journal replay and integrity-verification work for one operation."""
+
+    restore_runs: int = 0
+    journal_events_replayed: int = 0
+    objects_verified: int = 0
+    checkpoint_verifications: int = 0
+    torn_tail_truncations: int = 0
+
+    def __post_init__(self) -> None:
+        for name in self.__dataclass_fields__:
+            value = getattr(self, name)
+            if type(value) is not int or value < 0:
+                raise MemoryErrorBase(f"{name} must be a non-negative integer")
+
+    @property
+    def recovery_ops(self) -> int:
+        return self.journal_events_replayed + self.objects_verified + self.checkpoint_verifications + self.torn_tail_truncations
+
+    def to_dict(self) -> dict[str, int]:
+        return {
+            **{name: getattr(self, name) for name in self.__dataclass_fields__},
+            "recovery_ops": self.recovery_ops,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class MemoryOperationReceipt:
+    """Immutable, digest-bound costs and outcome for one memory operation."""
+
+    operation: str
+    status: str
+    resources: ResourceVector
+    io: MemoryIOCost
+    recovery: MemoryRecoveryCost
+    result_digest: str | None = None
+    error_type: str | None = None
+    receipt_digest: str = ""
+
+    SCHEMA = "structural-vision.memory-operation-receipt.v1"
+
+    def __post_init__(self) -> None:
+        if type(self.operation) is not str or not self.operation.strip():
+            raise MemoryErrorBase("operation must be a non-empty string")
+        if type(self.status) is not str or self.status not in {"success", "failed"}:
+            raise MemoryErrorBase("status must be success or failed")
+        if not isinstance(self.resources, ResourceVector):
+            raise MemoryErrorBase("resources must be a ResourceVector")
+        if not isinstance(self.io, MemoryIOCost):
+            raise MemoryErrorBase("io must be a MemoryIOCost")
+        if not isinstance(self.recovery, MemoryRecoveryCost):
+            raise MemoryErrorBase("recovery must be a MemoryRecoveryCost")
+        if self.result_digest is not None:
+            require_digest(self.result_digest, "result_digest")
+        if self.status == "failed":
+            if type(self.error_type) is not str or not self.error_type.strip():
+                raise MemoryErrorBase("failed receipts require an error_type")
+        elif self.error_type is not None:
+            raise MemoryErrorBase("successful receipts cannot contain an error_type")
+        computed = canonical_digest(self.SCHEMA, self.payload_dict())
+        if self.receipt_digest:
+            require_digest(self.receipt_digest, "receipt_digest")
+            if self.receipt_digest != computed:
+                raise MemoryIntegrityError("memory operation receipt digest mismatch")
+        else:
+            object.__setattr__(self, "receipt_digest", computed)
+
+    def payload_dict(self) -> dict[str, Any]:
+        return {
+            "schema": self.SCHEMA,
+            "operation": self.operation,
+            "status": self.status,
+            "resources": self.resources.to_dict(),
+            "io": self.io.to_dict(),
+            "recovery": self.recovery.to_dict(),
+            "result_digest": self.result_digest,
+            "error_type": self.error_type,
+        }
+
+    def to_dict(self) -> dict[str, Any]:
+        return {**self.payload_dict(), "receipt_digest": self.receipt_digest}
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any]) -> "MemoryOperationReceipt":
+        """Reconstruct and validate a serialized operation receipt."""
+        expected_fields = {
+            "schema", "operation", "status", "resources", "io", "recovery",
+            "result_digest", "error_type", "receipt_digest",
+        }
+        if not isinstance(payload, Mapping) or set(payload) != expected_fields:
+            raise MemoryIntegrityError("memory operation receipt fields are invalid")
+        if payload.get("schema") != cls.SCHEMA:
+            raise MemoryIntegrityError("unsupported memory operation receipt schema")
+
+        resource_payload = payload.get("resources")
+        if not isinstance(resource_payload, Mapping) or set(resource_payload) != set(ResourceVector.__dataclass_fields__):
+            raise MemoryIntegrityError("memory operation resource vector is malformed")
+        try:
+            resources = ResourceVector(**dict(resource_payload))
+            io_payload = payload.get("io")
+            io_fields = set(MemoryIOCost.__dataclass_fields__)
+            io_expected = io_fields | {"bytes_read", "bytes_written", "disk_read_ops", "disk_write_ops"}
+            if not isinstance(io_payload, Mapping) or set(io_payload) != io_expected:
+                raise MemoryIntegrityError("memory operation I/O costs are malformed")
+            io = MemoryIOCost(**{name: io_payload[name] for name in io_fields})
+            if io.to_dict() != dict(io_payload):
+                raise MemoryIntegrityError("memory operation I/O totals do not match their components")
+
+            recovery_payload = payload.get("recovery")
+            recovery_fields = set(MemoryRecoveryCost.__dataclass_fields__)
+            recovery_expected = recovery_fields | {"recovery_ops"}
+            if not isinstance(recovery_payload, Mapping) or set(recovery_payload) != recovery_expected:
+                raise MemoryIntegrityError("memory recovery costs are malformed")
+            recovery = MemoryRecoveryCost(**{name: recovery_payload[name] for name in recovery_fields})
+            if recovery.to_dict() != dict(recovery_payload):
+                raise MemoryIntegrityError("memory recovery total does not match its components")
+            return cls(
+                operation=payload["operation"],
+                status=payload["status"],
+                resources=resources,
+                io=io,
+                recovery=recovery,
+                result_digest=payload["result_digest"],
+                error_type=payload["error_type"],
+                receipt_digest=payload["receipt_digest"],
+            )
+        except (TypeError, ValueError, KeyError) as exc:
+            if isinstance(exc, MemoryIntegrityError):
+                raise
+            raise MemoryIntegrityError("memory operation receipt cannot be reconstructed") from exc
+
+    def verify(self) -> bool:
+        return self.receipt_digest == canonical_digest(self.SCHEMA, self.payload_dict())
+
+
+class MemoryOperationScope:
+    """Isolated measurement scope for one high-level memory operation."""
+
+    def __init__(self, memory: "PersistentStructuralMemory", operation: str) -> None:
+        if type(operation) is not str or not operation.strip():
+            raise MemoryErrorBase("operation must be a non-empty string")
+        self._memory = memory
+        self.operation = operation
+        self.receipt: MemoryOperationReceipt | None = None
+        self._before: dict[str, int] | None = None
+        self._started_ns = 0
+        self._result_digest: str | None = None
+
+    def __enter__(self) -> "MemoryOperationScope":
+        self._memory._lock.acquire()
+        pages_locked = False
+        try:
+            self._memory.pages._lock.acquire()
+            pages_locked = True
+            self._before = self._memory._operation_counters()
+            self._started_ns = time.perf_counter_ns()
+            return self
+        except BaseException:
+            if pages_locked:
+                self._memory.pages._lock.release()
+            self._memory._lock.release()
+            raise
+
+    def record_result(self, value: Any) -> None:
+        """Bind a canonicalizable result (revision, blob reference, path, or JSON value)."""
+        if isinstance(value, Path):
+            payload: Any = {"path": str(value)}
+        elif type(value) is bytes:
+            payload = {
+                "byte_length": len(value),
+                "sha256": hashlib.sha256(value).hexdigest(),
+            }
+        elif hasattr(value, "to_dict") and callable(value.to_dict):
+            payload = value.to_dict()
+        else:
+            payload = value
+        self._result_digest = canonical_digest(
+            "structural-vision.memory-operation-result.v1", payload
+        )
+
+    def __exit__(self, exc_type, exc_value, traceback) -> bool:
+        try:
+            before = self._before or {}
+            after = self._memory._operation_counters()
+            delta = {
+                name: max(0, after.get(name, 0) - before.get(name, 0))
+                for name in after
+            }
+            io = MemoryIOCost(
+                page_read_ops=delta["page_read_ops"],
+                page_write_ops=delta["page_write_ops"],
+                page_bytes_read=delta["page_bytes_read"],
+                page_bytes_written=delta["page_bytes_written"],
+                object_read_ops=delta["object_read_ops"],
+                object_write_ops=delta["object_write_ops"],
+                object_bytes_read=delta["object_bytes_read"],
+                object_bytes_written=delta["object_bytes_written"],
+                journal_read_ops=delta["journal_read_ops"],
+                journal_write_ops=delta["journal_write_ops"],
+                journal_truncate_ops=delta["journal_truncate_ops"],
+                journal_bytes_read=delta["journal_bytes_read"],
+                journal_bytes_written=delta["journal_bytes_written"],
+                journal_bytes_truncated=delta["journal_bytes_truncated"],
+                checkpoint_read_ops=delta["checkpoint_read_ops"],
+                checkpoint_write_ops=delta["checkpoint_write_ops"],
+                checkpoint_bytes_read=delta["checkpoint_bytes_read"],
+                checkpoint_bytes_written=delta["checkpoint_bytes_written"],
+            )
+            recovery = MemoryRecoveryCost(
+                restore_runs=delta["restore_runs"],
+                journal_events_replayed=delta["journal_events_replayed"],
+                objects_verified=delta["objects_verified"],
+                checkpoint_verifications=delta["checkpoint_verifications"],
+                torn_tail_truncations=delta["torn_tail_truncations"],
+            )
+            status = "failed" if exc_type is not None else "success"
+            resources = ResourceVector(
+                latency_ns=max(0, time.perf_counter_ns() - self._started_ns),
+                bytes_read=io.bytes_read,
+                verification_ops=(
+                    io.page_read_ops + recovery.journal_events_replayed
+                    + recovery.objects_verified + recovery.checkpoint_verifications
+                ),
+                recovery_ops=recovery.recovery_ops,
+            )
+            self.receipt = MemoryOperationReceipt(
+                operation=self.operation,
+                status=status,
+                resources=resources,
+                io=io,
+                recovery=recovery,
+                result_digest=self._result_digest,
+                error_type=exc_type.__name__ if exc_type is not None else None,
+            )
+        finally:
+            self._memory.pages._lock.release()
+            self._memory._lock.release()
+        return False
+
+
+@dataclass(frozen=True, slots=True)
 class MemoryRevision:
     """One immutable key revision in the append-only memory journal."""
 
@@ -101,10 +403,82 @@ class PersistentStructuralMemory:
         self._lock = threading.RLock()
         self.pages = ContentAddressedPageStore(self.root / "blob-store")
         self._history: dict[str, list[MemoryRevision]] = {}
+        self._metrics = {
+            "object_read_ops": 0, "object_write_ops": 0,
+            "object_bytes_read": 0, "object_bytes_written": 0,
+            "journal_read_ops": 0, "journal_write_ops": 0,
+            "journal_truncate_ops": 0, "journal_bytes_read": 0,
+            "journal_bytes_written": 0, "journal_bytes_truncated": 0,
+            "checkpoint_read_ops": 0, "checkpoint_write_ops": 0,
+            "checkpoint_bytes_read": 0, "checkpoint_bytes_written": 0,
+            "restore_runs": 0, "journal_events_replayed": 0,
+            "objects_verified": 0, "checkpoint_verifications": 0,
+            "torn_tail_truncations": 0,
+        }
         self._head = ZERO_HASH
         self._sequence = 0
         with exclusive_file_lock(self.lock_path, self._lock):
             self._restore_locked()
+
+    @classmethod
+    def open_measured(
+        cls, root: str | Path
+    ) -> tuple["PersistentStructuralMemory", MemoryOperationReceipt]:
+        """Open a registry and return a receipt for its initial recovery/replay.
+
+        This captures startup work that a post-construction measure() scope
+        cannot observe: journal reading, event replay, object verification,
+        checkpoint validation, and page-store reads performed during opening.
+        A failed open still raises its original integrity/storage exception.
+        """
+        started_ns = time.perf_counter_ns()
+        memory = cls(root)
+        counters = memory._operation_counters()
+        io = MemoryIOCost(
+            page_read_ops=counters["page_read_ops"],
+            page_write_ops=counters["page_write_ops"],
+            page_bytes_read=counters["page_bytes_read"],
+            page_bytes_written=counters["page_bytes_written"],
+            object_read_ops=counters["object_read_ops"],
+            object_write_ops=counters["object_write_ops"],
+            object_bytes_read=counters["object_bytes_read"],
+            object_bytes_written=counters["object_bytes_written"],
+            journal_read_ops=counters["journal_read_ops"],
+            journal_write_ops=counters["journal_write_ops"],
+            journal_truncate_ops=counters["journal_truncate_ops"],
+            journal_bytes_read=counters["journal_bytes_read"],
+            journal_bytes_written=counters["journal_bytes_written"],
+            journal_bytes_truncated=counters["journal_bytes_truncated"],
+            checkpoint_read_ops=counters["checkpoint_read_ops"],
+            checkpoint_write_ops=counters["checkpoint_write_ops"],
+            checkpoint_bytes_read=counters["checkpoint_bytes_read"],
+            checkpoint_bytes_written=counters["checkpoint_bytes_written"],
+        )
+        recovery = MemoryRecoveryCost(
+            restore_runs=counters["restore_runs"],
+            journal_events_replayed=counters["journal_events_replayed"],
+            objects_verified=counters["objects_verified"],
+            checkpoint_verifications=counters["checkpoint_verifications"],
+            torn_tail_truncations=counters["torn_tail_truncations"],
+        )
+        resources = ResourceVector(
+            latency_ns=max(0, time.perf_counter_ns() - started_ns),
+            bytes_read=io.bytes_read,
+            verification_ops=io.page_read_ops + recovery.objects_verified + recovery.checkpoint_verifications,
+            recovery_ops=recovery.recovery_ops,
+        )
+        receipt = MemoryOperationReceipt(
+            operation="memory.open",
+            status="success",
+            resources=resources,
+            io=io,
+            recovery=recovery,
+            result_digest=canonical_digest(
+                "structural-vision.memory-open-result.v1",
+                {"journal_head": memory._head, "sequence": memory._sequence},
+            ),
+        )
+        return memory, receipt
 
     def _object_path(self, digest: str) -> Path:
         require_digest(digest, "object_digest")
@@ -116,9 +490,13 @@ class PersistentStructuralMemory:
         path = self._object_path(digest)
         if path.exists():
             existing = path.read_bytes()
+            self._metrics["object_read_ops"] += 1
+            self._metrics["object_bytes_read"] += len(existing)
             if hashlib.sha256(existing).hexdigest() != digest or existing != raw:
                 raise MemoryIntegrityError("existing content-addressed object is corrupted")
         else:
+            self._metrics["object_write_ops"] += 1
+            self._metrics["object_bytes_written"] += len(raw)
             atomic_write(path, raw)
         return digest
 
@@ -128,11 +506,14 @@ class PersistentStructuralMemory:
             raw = path.read_bytes()
         except OSError as exc:
             raise MemoryIntegrityError(f"missing content object {digest}") from exc
+        self._metrics["object_read_ops"] += 1
+        self._metrics["object_bytes_read"] += len(raw)
         if hashlib.sha256(raw).hexdigest() != digest:
             raise MemoryIntegrityError(f"content object digest mismatch {digest}")
         value = strict_json(raw, label=f"content object {digest}")
         if canonical_bytes(value) != raw:
             raise MemoryIntegrityError(f"content object {digest} is not canonical JSON")
+        self._metrics["objects_verified"] += 1
         return value
 
     def _truncate_torn_tail(self, raw: bytes) -> bytes:
@@ -143,6 +524,9 @@ class PersistentStructuralMemory:
             handle.truncate(boundary)
             handle.flush()
             os.fsync(handle.fileno())
+        self._metrics["journal_truncate_ops"] += 1
+        self._metrics["journal_bytes_truncated"] += len(raw) - boundary
+        self._metrics["torn_tail_truncations"] += 1
         return raw[:boundary]
 
     @staticmethod
@@ -161,6 +545,8 @@ class PersistentStructuralMemory:
         if not self.checkpoint_path.exists():
             return
         raw = self.checkpoint_path.read_bytes()
+        self._metrics["checkpoint_read_ops"] += 1
+        self._metrics["checkpoint_bytes_read"] += len(raw)
         payload_bytes = raw[:-1] if raw.endswith(b"\n") else raw
         checkpoint = strict_json(payload_bytes, label="memory checkpoint")
         if not isinstance(checkpoint, dict):
@@ -186,10 +572,15 @@ class PersistentStructuralMemory:
             raise MemoryIntegrityError("checkpoint journal head does not match")
         if checkpoint.get("state") != self._state_at(records[:sequence]):
             raise MemoryIntegrityError("checkpoint state does not match its journal prefix")
+        self._metrics["checkpoint_verifications"] += 1
 
     def _restore_locked(self) -> None:
+        self._metrics["restore_runs"] += 1
         self.journal_path.touch(exist_ok=True)
-        raw = self._truncate_torn_tail(self.journal_path.read_bytes())
+        journal_raw = self.journal_path.read_bytes()
+        self._metrics["journal_read_ops"] += 1
+        self._metrics["journal_bytes_read"] += len(journal_raw)
+        raw = self._truncate_torn_tail(journal_raw)
         history: dict[str, list[MemoryRevision]] = {}
         records: list[MemoryRevision] = []
         previous_hash = ZERO_HASH
@@ -243,6 +634,7 @@ class PersistentStructuralMemory:
             )
             history.setdefault(key, []).append(record)
             records.append(record)
+            self._metrics["journal_events_replayed"] += 1
             previous_hash = record_hash
 
         self._validate_checkpoint(records)
@@ -289,14 +681,19 @@ class PersistentStructuralMemory:
             start_size = self.journal_path.stat().st_size
             try:
                 with self.journal_path.open("ab") as handle:
-                    handle.write(line)
+                    written = handle.write(line)
+                    self._metrics["journal_write_ops"] += 1
+                    self._metrics["journal_bytes_written"] += written
                     handle.flush()
                     os.fsync(handle.fileno())
             except BaseException:
                 with self.journal_path.open("r+b") as handle:
+                    current_size = handle.seek(0, os.SEEK_END)
                     handle.truncate(start_size)
                     handle.flush()
                     os.fsync(handle.fileno())
+                self._metrics["journal_truncate_ops"] += 1
+                self._metrics["journal_bytes_truncated"] += max(0, current_size - start_size)
                 raise
 
             self._restore_locked()
@@ -351,7 +748,10 @@ class PersistentStructuralMemory:
                 **body,
                 "checkpoint_digest": canonical_digest(CHECKPOINT_SCHEMA, body),
             }
-            atomic_write(self.checkpoint_path, canonical_bytes(payload) + b"\n")
+            checkpoint_bytes = canonical_bytes(payload) + b"\n"
+            self._metrics["checkpoint_write_ops"] += 1
+            self._metrics["checkpoint_bytes_written"] += len(checkpoint_bytes)
+            atomic_write(self.checkpoint_path, checkpoint_bytes)
             return self.checkpoint_path
 
     def put_ground_spec(
@@ -478,6 +878,44 @@ class PersistentStructuralMemory:
         expected = canonical_digest(ObservationReceipt.SCHEMA, body)
         if value.get("receipt_digest") != expected or receipt.get("receipt_digest") != expected:
             raise MemoryIntegrityError("ObservationReceipt digest mismatch")
+        return receipt
+
+    def put_operation_receipt(
+        self,
+        key: str,
+        receipt: MemoryOperationReceipt,
+        *,
+        expected_revision: int,
+    ) -> MemoryRevision:
+        """Persist a measured memory-operation receipt as an immutable revision."""
+        if not isinstance(receipt, MemoryOperationReceipt) or not receipt.verify():
+            raise MemoryAdmissionError("put_operation_receipt requires a valid MemoryOperationReceipt")
+        value = {
+            "schema": "structural-vision.memory-operation-receipt-record.v1",
+            "receipt": receipt.to_dict(),
+            "receipt_digest": receipt.receipt_digest,
+        }
+        return self.put(key, value, expected_revision=expected_revision)
+
+    def get_operation_receipt(
+        self,
+        key: str,
+        *,
+        revision: int | None = None,
+    ) -> MemoryOperationReceipt:
+        """Load and fully reconstruct a persisted operation receipt."""
+        value = self.get(key, revision=revision)
+        if (
+            not isinstance(value, dict)
+            or value.get("schema") != "structural-vision.memory-operation-receipt-record.v1"
+        ):
+            raise MemoryIntegrityError("memory object is not an operation receipt record")
+        receipt_payload = value.get("receipt")
+        if not isinstance(receipt_payload, dict):
+            raise MemoryIntegrityError("operation receipt payload is malformed")
+        receipt = MemoryOperationReceipt.from_dict(receipt_payload)
+        if value.get("receipt_digest") != receipt.receipt_digest or not receipt.verify():
+            raise MemoryIntegrityError("persisted memory operation receipt digest mismatch")
         return receipt
 
     @staticmethod
@@ -690,14 +1128,42 @@ class PersistentStructuralMemory:
             raise MemoryIntegrityError("model-state tensor pages failed integrity verification") from exc
         return restored
 
+    def _operation_counters(self) -> dict[str, int]:
+        """Snapshot page-store, object, journal, checkpoint, and recovery counters."""
+        counters = dict(self._metrics)
+        counters.update(
+            page_read_ops=self.pages.disk_reads,
+            page_write_ops=self.pages.disk_writes,
+            page_bytes_read=self.pages.disk_bytes_read,
+            page_bytes_written=self.pages.disk_bytes_written,
+        )
+        return counters
+
+    def measure(self, operation: str) -> MemoryOperationScope:
+        """Measure one high-level memory operation and produce a digest-bound receipt.
+
+        Example:
+            with memory.measure("memory.put") as measured:
+                revision = memory.put("ground/main", value, expected_revision=0)
+                measured.record_result(revision)
+            receipt = measured.receipt
+
+        Exceptions propagate normally; the failed receipt remains available on
+        the measurement scope after the context exits.
+        """
+        return MemoryOperationScope(self, operation)
+
     def store_blob(self, data: bytes) -> BlobRef:
-        return self.pages.put_blob(data)
+        with self._lock:
+            return self.pages.put_blob(data)
 
     def load_blob(self, ref: BlobRef | Mapping[str, Any]) -> bytes:
-        return self.pages.get_blob(ref)
+        with self._lock:
+            return self.pages.get_blob(ref)
 
     def read_blob_range(self, ref: BlobRef | Mapping[str, Any], offset: int, length: int) -> bytes:
-        return self.pages.read_range(ref, offset, length)
+        with self._lock:
+            return self.pages.read_range(ref, offset, length)
 
     def verify(self) -> dict[str, Any]:
         """Replay all journal events, validate objects/checkpoints, and verify page storage."""

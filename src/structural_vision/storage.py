@@ -202,6 +202,10 @@ class ContentAddressedPageStore:
         self._lock = threading.RLock()
         self.disk_reads = 0
         self.disk_writes = 0
+        # Application-visible page-file bytes, including the four-byte header.
+        # These are not physical device-sector or filesystem metadata counts.
+        self.disk_bytes_read = 0
+        self.disk_bytes_written = 0
 
     @staticmethod
     def _page_digest(data: bytes) -> str:
@@ -223,6 +227,7 @@ class ContentAddressedPageStore:
         except OSError as exc:
             raise StorageIntegrityError(f"missing CAS page {digest}") from exc
         self.disk_reads += 1
+        self.disk_bytes_read += len(raw)
         if len(raw) < 4:
             raise StorageIntegrityError(f"truncated CAS page {digest}")
         length = struct.unpack_from("<I", raw, 0)[0]
@@ -242,8 +247,12 @@ class ContentAddressedPageStore:
                 if existing != data:
                     raise StorageIntegrityError("content-addressed page collision")
             else:
-                atomic_write(path, struct.pack("<I", len(data)) + data)
+                encoded = struct.pack("<I", len(data)) + data
+                # Count the complete payload submitted to the atomic writer,
+                # including attempts that later fail before replacement.
                 self.disk_writes += 1
+                self.disk_bytes_written += len(encoded)
+                atomic_write(path, encoded)
         return digest
 
     def get_page(self, digest: str) -> bytes:
