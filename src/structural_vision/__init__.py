@@ -75,6 +75,16 @@ from .neural_graph import (
     NeuralOperatorNode,
     NeuralValueSpec,
 )
+from .model_state import (
+    MODEL_STATE_KINDS,
+    MODEL_STATE_RECORD_SCHEMA,
+    MODEL_STATE_SNAPSHOT_SCHEMA,
+    MODEL_STATE_TENSOR_SCHEMA,
+    ModelStateRefused,
+    ModelStateSnapshot,
+    ModelStateTensor,
+    RestoredModelState,
+)
 from .models import Observation, ObservationUnit, Provenance, Relationship
 from .quotient import (
     FiniteObservationSystem,
@@ -135,6 +145,14 @@ __all__ = [
     "ModelFileRef",
     "ModelGroundRefused",
     "ModelGroundSpec",
+    "MODEL_STATE_KINDS",
+    "MODEL_STATE_RECORD_SCHEMA",
+    "MODEL_STATE_SNAPSHOT_SCHEMA",
+    "MODEL_STATE_TENSOR_SCHEMA",
+    "ModelStateRefused",
+    "ModelStateSnapshot",
+    "ModelStateTensor",
+    "RestoredModelState",
     "NeuralGraphRefused",
     "NeuralGraphSpec",
     "NeuralOperatorNode",
@@ -217,4 +235,4 @@ __all__ = [
     "observe_payload",
 ]
 
-__version__ = "0.0.9"
+__version__ = "0.0.10"
