@@ -128,6 +128,7 @@ class ArchitectureFamilyContract:
     config_claims: tuple[str, ...]
     requirements: tuple[ArchitectureNodeRequirement, ...]
     description: str
+    minimum_parameter_values: int = 1
     claim_field: str = ARCHITECTURE_FAMILY_CLAIM_FIELD
 
     SCHEMA = ARCHITECTURE_FAMILY_CONTRACT_SCHEMA
@@ -137,6 +138,8 @@ class ArchitectureFamilyContract:
         _require_text(self.revision, "revision")
         _require_text(self.description, "description")
         _require_text(self.claim_field, "claim_field")
+        if type(self.minimum_parameter_values) is not int or self.minimum_parameter_values < 0:
+            raise ArchitectureFamilyRefused("minimum_parameter_values must be non-negative")
         claims = _unique_text(self.config_claims, "config_claims")
         if not claims:
             raise ArchitectureFamilyRefused("config_claims cannot be empty")
@@ -164,6 +167,7 @@ class ArchitectureFamilyContract:
             "config_claims": list(self.config_claims),
             "requirements": [item.to_dict() for item in self.requirements],
             "description": self.description,
+            "minimum_parameter_values": self.minimum_parameter_values,
             "claim_field": self.claim_field,
         }
 
@@ -392,14 +396,41 @@ class ArchitectureFamilyClassification:
         return self.classification_digest
 
 
+def _graph_output_ancestor_nodes(graph: NeuralGraphSpec) -> frozenset[str]:
+    """Return nodes that contribute transitively to one of the declared graph outputs."""
+    producer_by_value = {
+        output_id: node
+        for node in graph.nodes
+        for output_id in node.outputs
+    }
+    node_by_id = {node.node_id: node for node in graph.nodes}
+    pending = list(graph.graph_outputs)
+    visited_values: set[str] = set()
+    visited_nodes: set[str] = set()
+    while pending:
+        value_id = pending.pop()
+        if value_id in visited_values:
+            continue
+        visited_values.add(value_id)
+        producer = producer_by_value.get(value_id)
+        if producer is None or producer.node_id in visited_nodes:
+            continue
+        visited_nodes.add(producer.node_id)
+        pending.extend(producer.inputs)
+    return frozenset(visited_nodes)
+
+
 def _requirement_matches(
     requirement: ArchitectureNodeRequirement,
     graph: NeuralGraphSpec,
+    relevant_node_ids: frozenset[str],
 ) -> tuple[str, ...]:
     graph_inputs = set(graph.graph_inputs)
     matched: list[str] = []
     distinct_values: set[str] = set()
     for node in graph.nodes:
+        if node.node_id not in relevant_node_ids:
+            continue
         if node.operation not in requirement.operation_aliases:
             continue
         if requirement.require_graph_input_edge and not graph_inputs.intersection(node.inputs):
@@ -471,8 +502,9 @@ def assess_architecture_family(
     missing: list[str] = []
     unresolved: set[str] = set()
     any_match = False
+    relevant_node_ids = _graph_output_ancestor_nodes(graph)
     for requirement in contract.requirements:
-        node_ids = _requirement_matches(requirement, graph)
+        node_ids = _requirement_matches(requirement, graph, relevant_node_ids)
         matched[requirement.requirement_id] = node_ids
         any_match = any_match or bool(node_ids)
         if not _requirement_satisfied(requirement, node_ids, graph):
@@ -482,6 +514,10 @@ def assess_architecture_family(
             if node.semantics_status == SEMANTICS_UNRESOLVED:
                 unresolved.add(node_id)
 
+    parameter_values = tuple(sorted(graph.parameter_values))
+    matched["model-parameter-values"] = parameter_values
+    if len(parameter_values) < contract.minimum_parameter_values:
+        missing.append("model-parameter-values")
     structural_complete = not missing
     claim_values = (
         (claim,) if isinstance(claim, str)
@@ -597,6 +633,7 @@ def standard_architecture_family_contracts() -> tuple[ArchitectureFamilyContract
             revision="1",
             config_claims=("dense", "dense-ffn", "dense-transformer"),
             description="Two or more dense projections with an explicit pointwise nonlinearity.",
+            minimum_parameter_values=2,
             requirements=(
                 ArchitectureNodeRequirement(
                     "projection-pair",
@@ -619,6 +656,7 @@ def standard_architecture_family_contracts() -> tuple[ArchitectureFamilyContract
                 "hybrid-attention",
             ),
             description="Projection, causal convolution, recurrent/linear attention update, and gating subgraph.",
+            minimum_parameter_values=2,
             requirements=(
                 ArchitectureNodeRequirement(
                     "projections",
@@ -644,6 +682,7 @@ def standard_architecture_family_contracts() -> tuple[ArchitectureFamilyContract
             revision="1",
             config_claims=("moe", "moe-routing", "mixture-of-experts"),
             description="Router, expert dispatch, multiple explicitly identified expert branches, and expert combine.",
+            minimum_parameter_values=2,
             requirements=(
                 ArchitectureNodeRequirement(
                     "router",
@@ -671,6 +710,7 @@ def standard_architecture_family_contracts() -> tuple[ArchitectureFamilyContract
             revision="1",
             config_claims=("multimodal", "multimodal-subgraph", "vision-language"),
             description="At least two modality-typed input encoders connected to a fusion operation.",
+            minimum_parameter_values=2,
             requirements=(
                 ArchitectureNodeRequirement(
                     "modality-encoders",
