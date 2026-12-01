@@ -125,9 +125,11 @@ contract requires at least two supported modality labels and an explicit
 from structural_vision import (
     ArchitectureFamilyVerifier,
     assess_architecture_families,
+    standard_architecture_family_contracts,
 )
 
-classification = assess_architecture_families(graph)
+contracts = standard_architecture_family_contracts()
+classification = assess_architecture_families(graph, contracts)
 assert ArchitectureFamilyVerifier().verify_classification(
     graph,
     tuple(standard_architecture_family_contracts()),
