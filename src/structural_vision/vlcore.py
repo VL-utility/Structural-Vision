@@ -397,6 +397,7 @@ class VLCoreNativeRule90Realizer:
                 "native_symbol": "vl_rule90_navigate_u8",
                 "native_abi_version": self.ABI_VERSION,
                 "boundary": RULE90_BOUNDARY,
+                "latency_scope": "native C-ABI invocation only",
                 "estimated_compute_ops": document.estimated_kernel_ops,
                 "estimated_native_working_bytes": document.estimated_native_working_bytes,
                 "measured_resource_dimensions": ["latency_ns", "bytes_read"],
