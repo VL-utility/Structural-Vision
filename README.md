@@ -170,7 +170,9 @@ python examples/realization.py
 
 ## Neural architecture Grounds
 
-Typed neural graphs can now bind input and activation values to explicit operator dependencies and bind parameter values to exact tensor descriptors inside a pinned ModelGround. Each operator carries a declared semantics identity or an explicit unresolved status.
+Typed neural graphs bind inputs and activation values to explicit operator dependencies and parameter values to exact tensor descriptors inside ModelGround v2. The model Ground digest covers the actual descriptor list. Each operator carries a declared semantics identity or an explicit unresolved status.
+
+Tensor windows use the `OBSERVED_RANGE` evidence scope unless a separate acquisition proof authenticates them against the full model file.
 
 See [Model Grounds and Safetensors observation](docs/model-grounds.md) and [Neural graph contracts](docs/neural-graphs.md).
 
@@ -327,6 +329,6 @@ The implementation should evolve through small, reviewable steps:
 
 
 
-**Version:** 0.0.5 · **Research program:** structural perception through predictive observation
+**Version:** 0.0.7 · **Research program:** structural perception through predictive observation
 
 This project investigates perception as an internal observer that continuously builds, predicts, and refines structure from information.
