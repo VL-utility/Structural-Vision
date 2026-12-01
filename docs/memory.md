@@ -56,6 +56,10 @@ The append operation flushes and fsyncs the complete journal record. If the appe
 
 `put_ground_spec` accepts a validated `GroundSpec` and stores its canonical payload and Ground digest. `get_ground_spec` reconstructs the typed object and recomputes the digest.
 
+`put_model_ground` stores a `ModelGroundSpec` with its model ID, revision, architecture metadata, pinned file/header identities, tensor-directory digest, and canonical ModelGround digest. `get_model_ground` checks the schema and digest before returning the serialized model Ground.
+
+Tensor payload windows use `store_blob` and are linked by immutable journal records carrying the tensor descriptor, verified-range SourceRef, DataGround digest, and BlobRef.
+
 `put_receipt` admits an `ObservationReceipt` after its content identity verifies. `get_receipt` rechecks the nested receipt digest before returning the serialized receipt.
 
 These helpers protect artifact shape and identity. Ground certification, observer evidence, and receiver execution authority remain distinct contracts supplied by their respective producers and realizers.
