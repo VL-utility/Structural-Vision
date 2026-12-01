@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from structural_vision.contracts import canonical_bytes
 from structural_vision.memory import (
     MemoryConflict,
     MemoryIntegrityError,
@@ -60,12 +61,16 @@ def test_page_tampering_is_detected_on_read(tmp_path):
 def test_page_length_must_match_blob_manifest(tmp_path):
     store = ContentAddressedPageStore(tmp_path / "pages")
     ref = store.put_blob(b"x" * 5000)
-    second_page = store._page_path(ref.page_digests[1])
-    second_page.write_bytes((4096).to_bytes(4, "little") + b"y" * 4096)
+    full_page_digest = store.put_page(b"y" * 4096)
+    forged = BlobRef(
+        content_digest=ref.content_digest,
+        byte_length=5000,
+        page_digests=(ref.page_digests[0], full_page_digest),
+    )
 
     fresh = ContentAddressedPageStore(tmp_path / "pages")
     with pytest.raises(StorageIntegrityError, match="length differs"):
-        fresh.get_blob(ref)
+        fresh.get_blob(forged)
 
 
 def test_memory_revisions_persist_with_parent_lineage_and_cas(tmp_path):
