@@ -256,7 +256,7 @@ def make_rule90_request(
             compute_ops=MAX_RULE90_CELLS * 64,
             # Covers the optional WASM backend's fixed 128 KiB ring/work areas
             # as well as the smaller native backend's operation buffers.
-            memory_bytes=4 * 65536,
+            memory_bytes=4 * 1024 * 1024,
             bytes_read=MAX_WINDOW,
             verification_ops=MAX_VERIFIER_CELL_STEPS,
         )
