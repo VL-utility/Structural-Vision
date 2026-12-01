@@ -131,7 +131,7 @@ def test_ipv4_lens_checks_header_and_payload_identity():
 
 
 def test_data_ground_to_observation_preserves_source_identity_and_offsets():
-    raw = b"first window" + b"second window"
+    raw = b"first window" + b"second wind"
     ground = DataGround.from_bytes(raw, source_id="fixture:source")
     observation = ground.to_observation(window_size=12)
     assert observation.source_id == ground.source.digest
