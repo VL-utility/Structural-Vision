@@ -695,7 +695,9 @@ def assess_architecture_family(
     if conflicts:
         status = ASSESSMENT_CONFLICT
     elif not any_match:
-        status = ASSESSMENT_UNRESOLVED
+        # An explicit claim with no corroborating graph pattern is incomplete
+        # evidence, not an absence of classification intent.
+        status = ASSESSMENT_PARTIAL if claim_matches else ASSESSMENT_UNRESOLVED
     elif missing or unresolved or claim is None:
         status = ASSESSMENT_PARTIAL
     else:
