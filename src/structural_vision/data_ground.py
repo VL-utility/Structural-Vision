@@ -374,11 +374,11 @@ class DataGround:
         observed_digest = hashlib.sha256(self.data).hexdigest()
         if observed_digest != self.source.content_digest:
             raise DataGroundRefused("SourceRef digest does not identify the supplied byte window")
-        if self.source.scope is SourceScope.VERIFIED_RANGE:
+        if self.source.scope in {SourceScope.VERIFIED_RANGE, SourceScope.OBSERVED_RANGE}:
             start = self.source.locator.get("byte_start")
             end = self.source.locator.get("byte_end")
             if end - start != len(self.data):
-                raise DataGroundRefused("verified-range locator length differs from the observed byte window")
+                raise DataGroundRefused("range locator length differs from the observed byte window")
 
     @classmethod
     def from_bytes(
