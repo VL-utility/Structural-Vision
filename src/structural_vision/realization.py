@@ -74,6 +74,8 @@ class VerifierSpec:
             or any(character not in "0123456789abcdef" for character in self.realizer_digest)
         ):
             raise ContractError("realizer_digest must be a lowercase SHA-256 digest")
+        if isinstance(self.capabilities, (str, bytes)):
+            raise ContractError("verifier capabilities must be a sequence of labels")
         capabilities = tuple(self.capabilities)
         if (
             not capabilities
