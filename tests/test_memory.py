@@ -342,18 +342,37 @@ def test_cache_identity_changes_with_source_and_operation_contract(tmp_path):
     assert len({first.digest, changed_source.digest, changed_operation.digest}) == 3
 
 
-def test_cache_lookup_detects_receipt_tampering(tmp_path):
+def test_cache_lookup_detects_receipt_identity_substitution(tmp_path):
     memory = PersistentStructuralMemory(tmp_path / "memory")
     receipt = _cache_receipt()
     identity, _ = admit_cached_receipt(
         memory, receipt, operation_contract={"operation": "finite-observer"},
         pure=True, deterministic=True,
     )
-    path = memory._object_path(memory.history(identity.memory_key)[0].object_digest)
-    value = json.loads(path.read_text(encoding="utf-8"))
-    value["receipt"]["output_digest"] = "0" * 64
-    path.write_bytes(canonical_bytes(value))
-    with pytest.raises(MemoryIntegrityError, match="digest mismatch"):
+    altered_representation = RepresentationRef.from_payload(
+        "substituted-view", "1", {"parity": [0, 1]}
+    )
+    altered_receipt = ObservationReceipt(
+        source=receipt.source,
+        representation=altered_representation,
+        ground=receipt.ground,
+        intention=receipt.intention,
+        realizer=receipt.realizer,
+        status=receipt.status,
+        output_digest=receipt.output_digest,
+        evidence_scope=receipt.evidence_scope,
+        resources=receipt.resources,
+    )
+    memory.put(
+        identity.memory_key,
+        {
+            "schema": "structural-vision.deterministic-cache-entry.v1",
+            "identity": identity.to_dict(),
+            "receipt": altered_receipt.to_dict(),
+        },
+        expected_revision=1,
+    )
+    with pytest.raises(MemoryIntegrityError, match="representation_digest"):
         get_cached_receipt(memory, identity)
 
 
