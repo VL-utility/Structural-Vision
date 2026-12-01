@@ -278,7 +278,6 @@ def test_graph_lift_receipt_from_dict_rejects_tampered_nested_range_evidence():
 
 def test_graph_lift_requires_complete_tensor_range_cover_before_receipting():
     header, _model_ground, graph = fixture_model_graph()
-    raw = struct.pack("<6f", 1.0, -2.0, 3.5, 4.25, 0.5, -0.5)
     with pytest.raises(TensorStreamRefused, match="cover"):
         assemble_tensor_windows(
             header,
