@@ -106,7 +106,12 @@ def test_neural_graph_binds_parameters_to_exact_model_tensor_descriptors():
 
 def test_neural_graph_keeps_unresolved_operator_semantics_explicit():
     ground = model_ground()
-    _, _, values = graph_values(ground)
+    weight, _, all_values = graph_values(ground)
+    values = {
+        "x": all_values["x"],
+        "W": all_values["W"],
+        "y": NeuralValueSpec("y", "F32", (2,), "activation", producer_node="opaque_op"),
+    }
     nodes = (
         NeuralOperatorNode(
             node_id="opaque_op",
@@ -118,7 +123,6 @@ def test_neural_graph_keeps_unresolved_operator_semantics_explicit():
             attributes={"provider": "vendor"},
         ),
     )
-    values["y"] = NeuralValueSpec("y", "F32", (2,), "activation", producer_node="opaque_op")
     graph = NeuralGraphSpec(
         model_ground=ground,
         values=values,
