@@ -54,16 +54,16 @@ The typed memory API `PersistentStructuralMemory.put_model_ground()` / `get_mode
 
 ## Offline pinned Hugging Face snapshot import
 
-\`import_pinned_huggingface_snapshot(capture, memory)\` admits a caller-supplied
+`import_pinned_huggingface_snapshot(capture, memory)` admits a caller-supplied
 Hugging Face snapshot under a **40-character immutable Git commit SHA**. Branch
 names and tags are rejected. The importer is offline: it does not resolve
-\`main\`, query the Hub, follow LFS pointers, or download files.
+`main`, query the Hub, follow LFS pointers, or download files.
 
 The capture contains:
-- the complete \`config.json\` bytes;
-- complete optional tokenizer files, such as \`tokenizer.json\` and
-  \`tokenizer_config.json\`;
-- an optional complete \`model.safetensors.index.json\`;
+- the complete `config.json` bytes;
+- complete optional tokenizer files, such as `tokenizer.json` and
+  `tokenizer_config.json`;
+- an optional complete `model.safetensors.index.json`;
 - one bounded Safetensors header prefix and declared whole-file size per shard.
 
 Config, tokenizer, index, and auxiliary metadata are stored as complete
@@ -73,11 +73,11 @@ existing tensor-window APIs remain responsible for parameter payload ranges.
 
 ### Shard-index reconciliation
 
-For indexed snapshots, the reader strictly parses \`metadata\` and
-\`weight_map\`, then reconstructs the tensor-name-to-shard map from the actual
+For indexed snapshots, the reader strictly parses `metadata` and
+`weight_map`, then reconstructs the tensor-name-to-shard map from the actual
 Safetensors headers. It requires exact equality: no missing tensor names, extra
 tensor names, duplicate tensor names across shards, or wrong shard assignments.
-If \`metadata.total_size\` is supplied, it must equal the sum of the tensor byte
+If `metadata.total_size` is supplied, it must equal the sum of the tensor byte
 ranges described by the parsed headers. Multi-shard snapshots require an
 index; a single-shard snapshot may omit it.
 
@@ -90,7 +90,7 @@ for the upstream file conventions.
 
 ### Import and restore
 
-\`\`\`python
+```python
 from structural_vision import (
     PersistentStructuralMemory,
     PinnedHuggingFaceSnapshotCapture,
@@ -122,7 +122,7 @@ receipt = get_pinned_huggingface_snapshot_receipt(
     reopened, imported.receipt_key
 )
 assert receipt.verify_artifacts(reopened, imported.model_ground)
-\`\`\`
+```
 
 The immutable snapshot key is derived from model ID and commit SHA. Metadata
 artifacts, shard header prefixes, ModelGround, index identity and the snapshot
@@ -133,14 +133,14 @@ revision are refused.
 ### Acquisition and trust boundary
 
 The caller supplies the bytes and the claimed revision. Each complete metadata
-file receives a \`COMPLETE_INLINE_BYTES\` SourceRef; each shard header remains a
-\`PARTIAL_CAPTURE\` SourceRef created by the Safetensors parser. All source
-records explicitly carry \`repository_origin_authenticated=false\`.
+file receives a `COMPLETE_INLINE_BYTES` SourceRef; each shard header remains a
+`PARTIAL_CAPTURE` SourceRef created by the Safetensors parser. All source
+records explicitly carry `repository_origin_authenticated=false`.
 
 A 40-character SHA is a pinned revision **claim**, not proof that the
 caller-supplied files came from that repository commit. This adapter does not
 authenticate Hub origin, verify Git/LFS objects, prove whole-shard file hashes,
-or upgrade parameter ranges to \`VERIFIED_RANGE\`. An acquisition adapter with
+or upgrade parameter ranges to `VERIFIED_RANGE`. An acquisition adapter with
 trusted repository access must supply those additional proofs before such
 claims are made.
 
