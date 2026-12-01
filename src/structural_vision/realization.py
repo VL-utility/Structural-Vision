@@ -24,7 +24,6 @@ from .finite_observer import (
 )
 
 
-OUTPUT_SCHEMA = "structural-vision.realizer-output.v1"
 DEFAULT_COST_PREFERENCE = (
     "latency_ns",
     "compute_ops",
@@ -198,6 +197,11 @@ class RealizationReport:
             raise ContractError("response realizer differs from selected backend")
         if not self.response.verify():
             raise ContractError("response integrity verification failed")
+        total_latency = (
+            self.response.measured_resources.latency_ns + self.verification_latency_ns
+        )
+        if total_latency > self.response.receipt.intention.budget.latency_ns:
+            raise ContractError("execution and verification latency exceed the intention budget")
 
 
 class RealizerRegistry:
@@ -257,7 +261,7 @@ class RealizerRegistry:
             spec = realizer.spec
             if request.operation not in spec.capabilities:
                 continue
-            if not realizer.supports(request):
+            if realizer.supports(request) is not True:
                 continue
             estimate = realizer.estimate(request)
             if not isinstance(estimate, ResourceVector):
