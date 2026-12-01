@@ -135,6 +135,8 @@ def main() -> None:
         memory.put_graph_lift_receipt(
             "models/example-dense/graph-lifts/main",
             receipt,
+            graph=graph,
+            streams=streams,
             expected_revision=0,
         )
 
