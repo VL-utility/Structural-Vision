@@ -165,7 +165,7 @@ class MemoryOperationReceipt:
     def __post_init__(self) -> None:
         if type(self.operation) is not str or not self.operation.strip():
             raise MemoryErrorBase("operation must be a non-empty string")
-        if self.status not in {"success", "failed"}:
+        if type(self.status) is not str or self.status not in {"success", "failed"}:
             raise MemoryErrorBase("status must be success or failed")
         if not isinstance(self.resources, ResourceVector):
             raise MemoryErrorBase("resources must be a ResourceVector")
