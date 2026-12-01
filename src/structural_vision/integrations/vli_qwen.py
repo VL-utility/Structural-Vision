@@ -670,6 +670,8 @@ class QwenCausalHeadSetAdapter:
             raise ContractError("input_prefix must identify the exact consumed token prefix")
         if not isinstance(page_store, ContentAddressedPageStore):
             raise ContractError("page_store must be a ContentAddressedPageStore")
+        if not isinstance(trained_ground, Mapping):
+            raise ContractError("trained_ground must be the native VL-I Ground mapping")
         if (
             model_ground.model_id != trained_ground.get("model")
             or model_ground.revision != trained_ground.get("revision")
@@ -1012,6 +1014,13 @@ class QwenCausalHeadSetAdapter:
         row_witness: Mapping[str, Any],
     ) -> dict[str, Any]:
         """Require exact next observation and all-head next checkpoints after restoration."""
+        left_input, _ground, _position = self._validate_heads(uninterrupted_heads, trained_ground)
+        right_input, _right_ground, _right_position = self._validate_heads(resumed_heads, trained_ground)
+        for head_id in self.head_ids:
+            if _checkpoint_payload(left_input[head_id].checkpoint()) != _checkpoint_payload(
+                right_input[head_id].checkpoint()
+            ):
+                raise QwenStateAdapterRefused(f"uninterrupted and resumed head {head_id} do not share an exact initial checkpoint")
         left_heads, left_results = self.advance_transactionally(
             uninterrupted_heads, native_head_type=native_head_type,
             trained_ground=trained_ground, nav=uninterrupted_nav,
