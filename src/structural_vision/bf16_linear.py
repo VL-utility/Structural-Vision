@@ -454,12 +454,11 @@ class BF16LinearRealizer:
         output_digest = canonical_digest(BF16_LINEAR_OUTPUT_DOMAIN, output_payload)
         elapsed = time.perf_counter_ns() - started
         estimate = self.plan.estimate(request)
+        # Only elapsed candidate time and source bytes are measured here.
+        # Arithmetic count and working-set size remain preflight estimates.
         resources = ResourceVector(
             latency_ns=elapsed,
-            compute_ops=estimate.compute_ops,
-            memory_bytes=estimate.memory_bytes,
             bytes_read=estimate.bytes_read,
-            verification_ops=0,
         )
         representation = self.plan.representation(request)
         receipt = ObservationReceipt(
@@ -475,7 +474,14 @@ class BF16LinearRealizer:
             metadata={
                 "numerical_semantics": BF16_LINEAR_SEMANTICS,
                 "candidate_semantics": "binary64-fsum-then-bfloat16",
-                "independent_verification": "required",
+                "independent_verification": "exact-rational-dot-product-then-bfloat16-rne",
+                "estimated_compute_ops": estimate.compute_ops,
+                "estimated_working_bytes": estimate.memory_bytes,
+                "measured_resource_dimensions": ["latency_ns", "bytes_read"],
+                "unmeasured_resource_dimensions": [
+                    "compute_ops", "memory_bytes", "communication_bytes",
+                    "verification_ops", "recovery_ops",
+                ],
                 "parameter_scope": "observed-range",
             },
         )
