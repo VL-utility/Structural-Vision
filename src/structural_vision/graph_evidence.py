@@ -9,7 +9,6 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import hashlib
-from types import MappingProxyType
 from typing import Any
 
 from .contracts import SourceScope, canonical_digest
@@ -661,11 +660,8 @@ def _independent_range_receipt(
     )
     if reconstructed_stream_digest != stream.digest or content_digest != stream.content_digest:
         raise GraphEvidenceRefused("independent tensor stream digest reconstruction mismatch")
-    ordered_evidence = tuple(
-        item for item in evidence
-    )
     # Reorder window receipts by verified byte offset, not caller-supplied tuple order.
-    evidence_by_source = {item["source_digest"]: item for item in ordered_evidence}
+    evidence_by_source = {item["source_digest"]: item for item in evidence}
     ordered_evidence = tuple(
         evidence_by_source[window.source.digest] for window in ordered
     )
