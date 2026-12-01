@@ -868,8 +868,15 @@ class QwenCausalHeadSetAdapter:
         }
         if set(cursor) != required or cursor["runtime_family"] != QWEN_HEAD_SET_CURSOR_FAMILY:
             raise QwenStateAdapterRefused("snapshot cursor is not a native Qwen head-set cursor")
-        if cursor["head_ids"] != list(self.head_ids) or len(cursor["heads"]) != len(self.head_ids):
+        if cursor["head_ids"] != list(self.head_ids) or not isinstance(cursor["heads"], list) or len(cursor["heads"]) != len(self.head_ids):
             raise QwenStateAdapterRefused("persisted head coverage differs from the adapter configuration")
+        expected_tensor_names = {
+            name
+            for head_id in self.head_ids
+            for name in self._single._head_tensor_names(head_id)
+        }
+        if set(restored.tensors) != expected_tensor_names:
+            raise QwenStateAdapterRefused("persisted tensor directory differs from the exact declared head set")
         ground = _validate_trained_ground(
             trained_ground, model_id=snapshot.model_id, revision=snapshot.model_revision
         )
