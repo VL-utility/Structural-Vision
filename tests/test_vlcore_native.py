@@ -6,7 +6,6 @@ from pathlib import Path
 import pytest
 
 from structural_vision.contracts.canonical import thaw_json
-from structural_vision.contracts.canonical import thaw_json
 from structural_vision.data_ground import DataGround
 from structural_vision.realization import (
     RealizationError,
@@ -92,6 +91,16 @@ def test_native_rule90_registers_with_binary_identity_and_stateless_checkpoint(n
     assert checkpoint["realizer_digest"] == native_realizer.spec.digest
     assert native_realizer.validate_checkpoint(checkpoint)
     native_realizer.restore(checkpoint)
+
+    verifier = PythonRule90Verifier(native_realizer)
+    verifier_checkpoint = verifier.checkpoint()
+    assert verifier.validate_checkpoint(verifier_checkpoint)
+    verifier.restore(verifier_checkpoint)
+
+    registry = RealizerRegistry()
+    registry.register(native_realizer, verifier=verifier)
+    registry_checkpoint = registry.checkpoint()
+    registry.restore(registry_checkpoint)
 
     altered = {**checkpoint, "library_sha256": "0" * 64}
     assert not native_realizer.validate_checkpoint(altered)
