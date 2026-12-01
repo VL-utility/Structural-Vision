@@ -200,6 +200,7 @@ def test_model_ground_spec_requires_matching_model_revision():
             revision="r4",
             architecture={},
             files=(parsed.model_file,),
+            tensors=(),
             tensor_directory_digest="0" * 64,
         )
 
