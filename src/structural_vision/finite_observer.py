@@ -19,7 +19,7 @@ from .contracts import (
     canonical_bytes,
     canonical_digest,
 )
-from .data_ground import DataGround, DataLens, LensView, _value_json
+from .data_ground import MAX_WINDOW, DataGround, DataLens, LensView, _value_json
 from .contracts.canonical import freeze_mapping
 from .models import Observation
 from .quotient import (
