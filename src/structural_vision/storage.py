@@ -248,9 +248,11 @@ class ContentAddressedPageStore:
                     raise StorageIntegrityError("content-addressed page collision")
             else:
                 encoded = struct.pack("<I", len(data)) + data
-                atomic_write(path, encoded)
+                # Count the complete payload submitted to the atomic writer,
+                # including attempts that later fail before replacement.
                 self.disk_writes += 1
                 self.disk_bytes_written += len(encoded)
+                atomic_write(path, encoded)
         return digest
 
     def get_page(self, digest: str) -> bytes:
