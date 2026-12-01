@@ -17,6 +17,7 @@ from .contracts import (
     ObservationReceipt,
     ObserverIntention,
     RealizerSpec,
+    ResourceVector,
     SourceRef,
     canonical_bytes,
     canonical_digest,
