@@ -4,8 +4,25 @@ import json
 
 import pytest
 
-from structural_vision.contracts import canonical_bytes
+from structural_vision.cache import (
+    CacheIdentity,
+    admit_cached_receipt,
+    get_cached_receipt,
+)
+from structural_vision.contracts import (
+    EpistemicStatus,
+    GroundSpec,
+    ObserverIntention,
+    ObservationReceipt,
+    RealizerSpec,
+    RepresentationRef,
+    ResourceVector,
+    SourceRef,
+    canonical_bytes,
+    canonical_digest,
+)
 from structural_vision.memory import (
+    MemoryAdmissionError,
     MemoryConflict,
     MemoryIntegrityError,
     PersistentStructuralMemory,
@@ -211,24 +228,6 @@ def test_separate_memory_instances_serialize_compare_and_swap_writes(tmp_path):
     assert restored.get("shared")["value"] in (1, 2)
 
 
-from structural_vision.cache import (
-    CacheIdentity,
-    admit_cached_receipt,
-    get_cached_receipt,
-)
-from structural_vision.contracts import (
-    EpistemicStatus,
-    GroundSpec,
-    ObserverIntention,
-    ObservationReceipt,
-    RealizerSpec,
-    RepresentationRef,
-    ResourceVector,
-    SourceRef,
-    canonical_digest,
-)
-
-
 def _cache_receipt(*, status=EpistemicStatus.EXACT, source_bytes=b"cached source"):
     source = SourceRef.from_bytes(
         source_bytes, source_id="cache-fixture", revision="r1"
@@ -293,7 +292,7 @@ def test_cache_admission_and_lookup_survive_memory_restart(tmp_path):
 )
 def test_cache_rejects_effectful_or_nondeterministic_operations(tmp_path, pure, deterministic):
     memory = PersistentStructuralMemory(tmp_path / "memory")
-    with pytest.raises(Exception, match="pure deterministic"):
+    with pytest.raises(MemoryAdmissionError, match="pure deterministic"):
         admit_cached_receipt(
             memory,
             _cache_receipt(),
@@ -315,7 +314,7 @@ def test_cache_rejects_effectful_or_nondeterministic_operations(tmp_path, pure, 
 )
 def test_cache_rejects_non_exact_or_non_bounded_receipts(tmp_path, status):
     memory = PersistentStructuralMemory(tmp_path / "memory")
-    with pytest.raises(Exception, match="exact or bounded"):
+    with pytest.raises(MemoryAdmissionError, match="exact or bounded"):
         admit_cached_receipt(
             memory,
             _cache_receipt(status=status),
