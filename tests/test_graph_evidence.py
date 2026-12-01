@@ -10,6 +10,7 @@ from structural_vision import (
     GraphLiftReceipt,
     GraphLiftVerifier,
     DataGroundRefused,
+    MemoryAdmissionError,
     ModelGroundSpec,
     NeuralGraphSpec,
     NeuralOperatorNode,
@@ -304,3 +305,38 @@ def test_graph_lift_refuses_observed_bytes_whose_source_digest_was_not_updated()
             "weight",
             (forged, stream.windows[1]),
         )
+
+
+def test_typed_memory_admission_refuses_receipt_for_a_different_graph(tmp_path):
+    header, _model_ground, graph = fixture_model_graph()
+    streams = fixture_streams(header)
+    receipt = build_graph_lift_receipt(graph, streams)
+    changed_graph = NeuralGraphSpec(
+        model_ground=graph.model_ground,
+        values=graph.values,
+        nodes=(
+            NeuralOperatorNode(
+                node_id="projection",
+                operation="linear",
+                semantics_id="different.linear.v99",
+                semantics_status="declared",
+                inputs=("x", "W"),
+                outputs=("h",),
+                attributes={"transpose": True},
+            ),
+            graph.nodes[1],
+        ),
+        graph_inputs=graph.graph_inputs,
+        graph_outputs=graph.graph_outputs,
+    )
+    memory = PersistentStructuralMemory(tmp_path / "memory")
+
+    with pytest.raises(MemoryAdmissionError, match="failed independent verification"):
+        memory.put_graph_lift_receipt(
+            "models/evidence-dense/graph-lifts/main",
+            receipt,
+            graph=changed_graph,
+            streams=streams,
+            expected_revision=0,
+        )
+    assert memory.keys() == ()
