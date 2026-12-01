@@ -13,10 +13,9 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any
 
-from .contracts import ContractError, canonical_digest
-from .contracts.canonical import freeze_mapping, thaw_json
+from .contracts import canonical_digest
 from .model_ground import ModelGroundSpec
-from .neural_graph import NeuralGraphSpec, SEMANTICS_DECLARED, SEMANTICS_UNRESOLVED
+from .neural_graph import NeuralGraphSpec, SEMANTICS_UNRESOLVED
 
 
 ARCHITECTURE_FAMILY_CONTRACT_SCHEMA = "structural-vision.architecture-family-contract.v1"
