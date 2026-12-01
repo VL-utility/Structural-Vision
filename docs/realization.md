@@ -22,7 +22,10 @@ A realizer provides:
 - `supports(request)`: compatibility predicate for the exact operation and intention;
 - `estimate(request)`: multidimensional ResourceVector estimate;
 - `execute(request)`: a RealizationResponse;
-- `verify(request, response)`: independent verification of the execution result.
+- `verify(request, response)`: independent verification of the execution result;
+- `checkpoint()`: serialize backend-owned continuation state;
+- `validate_checkpoint(snapshot)`: validate state identity and compatibility before recovery;
+- `restore(snapshot)`: restore the previously validated backend state.
 
 A response binds the request digest, realizer identity, output payload, output-digest domain, measured resources, and ObservationReceipt. The constructor verifies the output digest and receipt identity.
 
@@ -32,6 +35,8 @@ The registry filters candidates by declared capability, source/intention compati
 
 When several nondominated candidates remain, selection uses an explicit ordered resource preference, followed by the realizer content digest for deterministic tie-breaking. This retains the Pareto alternatives in the selection report rather than collapsing unlike units into an implicit scalar cost.
 
+The registry checkpoint binds every registered realizer by its immutable spec digest. Recovery verifies the checkpoint digest, requires an exact match with the registered backend set, validates every backend snapshot, and then delegates restoration. Stateful backends must make `validate_checkpoint` a complete preflight for their `restore` operation.
+
 After execution, the registry checks:
 
 1. Request digest and selected realizer identity.
@@ -40,7 +45,7 @@ After execution, the registry checks:
 4. Measured resource usage against the intention budget.
 5. The realizer's independent verification result.
 
-The report retains the feasible candidates, Pareto frontier, selected estimate, response, and verifier latency.
+The report retains the feasible candidates, Pareto frontier, selected estimate, response, and verifier latency. Execution and verification latency are checked together against the intention's latency ceiling.
 
 ## Reference backend
 
