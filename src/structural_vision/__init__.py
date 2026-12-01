@@ -217,4 +217,4 @@ __all__ = [
     "observe_payload",
 ]
 
-__version__ = "0.0.8"
+__version__ = "0.0.9"

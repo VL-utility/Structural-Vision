@@ -180,7 +180,7 @@ See [Model Grounds and Safetensors observation](docs/model-grounds.md) and [Neur
 
 Complete tensors can be assembled from bounded, source-bound DataGround windows without materializing an unbounded byte string. The first numerical realizer is a narrow F32 linear operator with an independently registered exact-rational verifier. It checks row-major weights, optional bias, little-endian binary32 inputs, and round-to-nearest-even output bytes; a candidate result that differs from the exact rational contract is rejected.
 
-The current F32 backend is intentionally bounded to small tensors (each parameter tensor at most 65,536 bytes). The observed parameter windows are not misrepresented as cryptographically verified against the full model file.
+The F32 backend bounds the input vector, each weight row, optional bias vector, and output vector to 65,536 bytes, but streams the full weight matrix row by row even when the matrix itself is larger. Observed parameter windows are not misrepresented as cryptographically verified against the full model file.
 
 See [Tensor window streams](docs/tensor-streams.md), [F32 linear realization](docs/f32-linear.md), and run:
 
@@ -341,6 +341,6 @@ The implementation should evolve through small, reviewable steps:
 
 
 
-**Version:** 0.0.8 · **Research program:** structural perception through predictive observation
+**Version:** 0.0.9 · **Research program:** structural perception through predictive observation
 
 This project investigates perception as an internal observer that continuously builds, predicts, and refines structure from information.

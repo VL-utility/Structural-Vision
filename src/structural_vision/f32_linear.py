@@ -234,8 +234,12 @@ class F32LinearPlan:
             item.digest for item in self.graph.model_ground.tensors
         }:
             raise F32LinearRefused("weight descriptor is outside the graph's ModelGround tensor directory")
-        if self.weight_stream.byte_length > MAX_WINDOW:
-            raise F32LinearRefused("initial F32 linear backend bounds each parameter tensor to one window")
+        row_bytes = input_features * 4
+        output_bytes = output_features * 4
+        if row_bytes > MAX_WINDOW:
+            raise F32LinearRefused("F32 linear row reads are bounded to one DataGround window")
+        if output_bytes > MAX_WINDOW:
+            raise F32LinearRefused("F32 linear output vector is bounded to one DataGround window")
 
         if bias_id is not None and self.bias_stream is not None:
             bias_value = self.graph.values[bias_id]
@@ -356,12 +360,16 @@ class F32LinearPlan:
 
     def estimate(self, request: RealizationRequest) -> ResourceVector:
         input_bytes = len(request.data_ground.data)
+        row_bytes = self.input_features * 4
         output_bytes = self.output_features * 4
+        bias_bytes = self.bias_stream.byte_length if self.bias_stream is not None else 0
         compute_ops = self.output_features * self.input_features * 2
         if self.bias_stream is not None:
             compute_ops += self.output_features
         bytes_read = input_bytes + self.parameter_bytes
-        memory_bytes = bytes_read + output_bytes
+        # Candidate and verifier hold the input, one weight row, optional bias,
+        # and bounded output; the complete weight tensor is never materialized.
+        memory_bytes = input_bytes + row_bytes + bias_bytes + output_bytes
         return ResourceVector(
             latency_ns=max(1, compute_ops) * 500,
             compute_ops=compute_ops,
@@ -380,7 +388,7 @@ class F32LinearRealizer:
         self.plan = plan
         self._spec = RealizerSpec(
             "structural-vision.python-f32-linear-candidate",
-            "1",
+            "2",
             (F32_LINEAR_OPERATION,),
             numerical_semantics="binary64-fsum-candidate-then-binary32",
             evidence_tier="local",
@@ -401,13 +409,15 @@ class F32LinearRealizer:
             raise F32LinearRealizationError("request is outside the F32 linear plan")
         started = time.perf_counter_ns()
         input_values = _decode_f32_values(request.data_ground.data)
-        weights = self.plan.weight_stream.decode_f32()
         bias = self.plan.bias_stream.decode_f32() if self.plan.bias_stream else ()
         outputs: list[float] = []
+        row_bytes = self.plan.input_features * 4
         for row in range(self.plan.output_features):
-            base = row * self.plan.input_features
+            weight_row = _decode_f32_values(
+                self.plan.weight_stream.read_range(row * row_bytes, row_bytes)
+            )
             terms = [
-                weights[base + column] * input_values[column]
+                weight_row[column] * input_values[column]
                 for column in range(self.plan.input_features)
             ]
             if bias:
@@ -515,7 +525,7 @@ class F32LinearVerifier:
         self._realizer_spec = realizer.spec
         self._spec = VerifierSpec(
             verifier_id="structural-vision.python-f32-linear-exact-rational-verifier",
-            revision="1",
+            revision="2",
             realizer_digest=realizer.spec.digest,
             capabilities=(F32_LINEAR_OPERATION,),
         )
@@ -538,19 +548,20 @@ class F32LinearVerifier:
             return False
         try:
             input_values = _decode_f32_fractions(request.data_ground.data)
-            weight_bytes = self.plan.weight_stream.to_bytes(max_bytes=MAX_WINDOW)
-            weight_values = _decode_f32_fractions(weight_bytes)
             bias_values = (
                 _decode_f32_fractions(self.plan.bias_stream.to_bytes(max_bytes=MAX_WINDOW))
                 if self.plan.bias_stream is not None
                 else ()
             )
             output_bytes = bytearray()
+            row_bytes = self.plan.input_features * 4
             for row in range(self.plan.output_features):
+                weight_values = _decode_f32_fractions(
+                    self.plan.weight_stream.read_range(row * row_bytes, row_bytes)
+                )
                 total = Fraction(0)
-                base = row * self.plan.input_features
                 for column in range(self.plan.input_features):
-                    total += weight_values[base + column] * input_values[column]
+                    total += weight_values[column] * input_values[column]
                 if bias_values:
                     total += bias_values[row]
                 output_bytes.extend(fraction_to_f32_bytes(total))

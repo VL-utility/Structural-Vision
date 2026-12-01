@@ -44,10 +44,9 @@ This reference backend is intentionally limited to:
 - F32 only;
 - one rank-2 weight tensor;
 - optional rank-1 bias;
-- each weight/bias tensor no larger than 65,536 bytes;
 - finite input, parameter, and output values;
-- no more than the DataGround byte-window limit for the input vector.
+- input vector, one weight row, optional bias vector, and output vector each no larger than the DataGround 65,536-byte window.
 
-Larger tensor streams remain addressable and iterable, but this first linear realizer refuses to materialize them. A future tiled operator can consume bounded stream chunks and specify accumulation order/reduction semantics explicitly.
+The total weight matrix may be larger than 65,536 bytes. The candidate reads one row at a time from the indexed TensorWindowStream; the verifier independently repeats those bounded row reads and performs exact-rational arithmetic. Its working memory scales with the input vector, one row, bias, and output—not the total weight matrix. Future extensions can tile within rows and specify accumulation/reduction semantics for wider input vectors.
 
 See `examples/f32_linear.py` for an executable synthetic example.
