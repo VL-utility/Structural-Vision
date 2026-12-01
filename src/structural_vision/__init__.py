@@ -115,4 +115,4 @@ __all__ = [
     "minimize_future_observer",
 ]
 
-__version__ = "0.0.2"
+__version__ = "0.0.3"
