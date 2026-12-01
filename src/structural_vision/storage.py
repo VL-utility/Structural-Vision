@@ -266,8 +266,12 @@ class ContentAddressedPageStore:
 
     def get_blob(self, ref: BlobRef | Mapping[str, Any]) -> bytes:
         manifest = ref if isinstance(ref, BlobRef) else BlobRef.from_dict(ref)
-        data = b"".join(self.get_page(digest) for digest in manifest.page_digests)
-        data = data[:manifest.byte_length]
+        pages = [self.get_page(digest) for digest in manifest.page_digests]
+        for index, page in enumerate(pages):
+            expected_length = min(PAGE_SIZE, manifest.byte_length - index * PAGE_SIZE)
+            if len(page) != expected_length:
+                raise StorageIntegrityError("page length differs from blob manifest")
+        data = b"".join(pages)
         if len(data) != manifest.byte_length:
             raise StorageIntegrityError("reassembled blob length mismatch")
         if hashlib.sha256(data).hexdigest() != manifest.content_digest:
@@ -288,6 +292,10 @@ class ContentAddressedPageStore:
             self.get_page(manifest.page_digests[index])
             for index in range(first, last + 1)
         ]
+        for index, chunk in enumerate(chunks, start=first):
+            expected_length = min(PAGE_SIZE, manifest.byte_length - index * PAGE_SIZE)
+            if len(chunk) != expected_length:
+                raise StorageIntegrityError("page length differs from blob manifest")
         joined = b"".join(chunks)
         local_start = offset - first * PAGE_SIZE
         return joined[local_start:local_start + length]
