@@ -272,11 +272,16 @@ class MemoryOperationScope:
 
     def __enter__(self) -> "MemoryOperationScope":
         self._memory._lock.acquire()
+        pages_locked = False
         try:
+            self._memory.pages._lock.acquire()
+            pages_locked = True
             self._before = self._memory._operation_counters()
             self._started_ns = time.perf_counter_ns()
             return self
         except BaseException:
+            if pages_locked:
+                self._memory.pages._lock.release()
             self._memory._lock.release()
             raise
 
@@ -352,6 +357,7 @@ class MemoryOperationScope:
                 error_type=exc_type.__name__ if exc_type is not None else None,
             )
         finally:
+            self._memory.pages._lock.release()
             self._memory._lock.release()
         return False
 
