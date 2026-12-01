@@ -94,7 +94,7 @@ def build_fixture():
         values={
             "x": NeuralValueSpec("x", "F16", (2,), "input"),
             "W": NeuralValueSpec(
-                "W", "F16", (2, 2), "parameter",
+                "W", "BF16", (2, 2), "parameter",
                 tensor_descriptor_digest=weight_descriptor.digest,
             ),
             "b": NeuralValueSpec(
@@ -175,7 +175,7 @@ def test_exact_rational_rounding_to_float16_handles_normal_subnormal_and_ties():
     assert fraction_to_f16_bits(Fraction(1, 1 << 24)) == 0x0001
     assert fraction_to_f16_bits(Fraction(1, 1 << 25)) == 0x0000
     assert fraction_to_f16_bits(Fraction(3, 1 << 25)) == 0x0002
-    assert fraction_to_f16_bits(Fraction(-1, 1 << 133)) == 0x8001
+    assert fraction_to_f16_bits(Fraction(-1, 1 << 24)) == 0x8001
     with pytest.raises(F16LinearRefused, match="overflows"):
         fraction_to_f16_bits(Fraction(1 << 16, 1))
 
@@ -335,7 +335,7 @@ def test_f16_linear_plan_refuses_unsupported_operator_semantics(operation, seman
 def test_f16_linear_plan_rejects_parameter_dtype_mismatch_at_graph_admission():
     fixture = build_fixture()
     wrong_weight = NeuralValueSpec(
-        "W", "F16", (2, 2), "parameter",
+        "W", "BF16", (2, 2), "parameter",
         tensor_descriptor_digest=fixture["graph"].values["W"].tensor_descriptor_digest,
     )
     with pytest.raises(NeuralGraphRefused):
@@ -373,7 +373,7 @@ def test_f16_intention_binds_the_exact_observed_parameter_streams():
 def test_f16_decoder_refuses_nan_and_infinity_payloads():
     from structural_vision.f16_linear import _decode_f16_fractions, _decode_f16_values
 
-    for bits in (0x7F80, 0x7FC1, 0xFF80):
+    for bits in (0x7C00, 0x7E01, 0xFC00):
         raw = struct.pack("<H", bits)
         with pytest.raises(F16LinearRefused, match="NaN or infinity"):
             _decode_f16_values(raw)
@@ -515,10 +515,10 @@ def test_tiled_f16_linear_streams_weight_matrix_larger_than_one_window():
 
 
 def test_exact_verifier_rejects_binary64_candidate_on_a_f16_midpoint_plus_tiny_term():
-    # Exact dot product = 1 + 2^-8 + 2^-48, just above the midpoint
+    # Exact dot product = 1 + 2^-11 + 2^-48, just above the midpoint
     # between F16 1.0 (even) and the next representable value.
     # Binary64 summation loses 2^-48 at that scale and lands on the midpoint.
-    weights = struct.pack("<3H", 0x3C00, 0x3B80, 0x0001)
+    weights = struct.pack("<3H", 0x3C00, 0x1000, 0x0001)
     header_value = {
         "projection.weight": {
             "dtype": "F16",
@@ -621,7 +621,7 @@ def test_f16_codec_round_trips_every_finite_positive_and_negative_encoding():
     from structural_vision.f16_linear import _decode_f16_fractions
 
     for bits in range(1 << 16):
-        if ((bits >> 7) & 0xFF) == 0xFF:
+        if ((bits >> 10) & 0x1F) == 0x1F:
             continue
         value = _decode_f16_fractions(struct.pack("<H", bits))[0]
         expected = 0 if bits == 0x8000 else bits
