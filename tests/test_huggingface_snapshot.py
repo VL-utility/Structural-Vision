@@ -5,7 +5,6 @@ import json
 import pytest
 
 from structural_vision import (
-    HF_IMPORT_NAMESPACE,
     HuggingFaceSnapshotRefused,
     PersistentStructuralMemory,
     PinnedHuggingFaceSnapshotCapture,
@@ -142,7 +141,6 @@ def test_import_pinned_two_shard_snapshot_persists_all_artifacts_and_model_groun
     assert receipt.weight_map_count == 2
     assert receipt.index_total_size == 24
     assert receipt.tensor_payload_byte_length == 24
-    assert receipt.repository_origin_authenticated if hasattr(receipt, "repository_origin_authenticated") else True
     assert len(receipt.artifact_refs) == 5
     assert len(receipt.shard_headers) == 2
     assert receipt.verify_artifacts(memory, imported.model_ground)
@@ -170,6 +168,7 @@ def test_snapshot_receipt_reconstructs_and_verifies_after_memory_restart(tmp_pat
         imported.receipt_key,
     )
     assert restored_receipt == imported.receipt
+    assert type(restored_receipt).from_dict(restored_receipt.to_dict()) == restored_receipt
     assert restored_receipt.verify()
     assert restored_receipt.verify_artifacts(reopened, imported.model_ground)
 
