@@ -60,6 +60,8 @@ assert GraphLiftVerifier().verify(graph, parameter_streams, receipt)
 memory.put_graph_lift_receipt(
     "models/example/graph-lifts/main",
     receipt,
+    graph=graph,
+    streams=parameter_streams,
     expected_revision=0,
 )
 restored = PersistentStructuralMemory(memory_root).get_graph_lift_receipt(
