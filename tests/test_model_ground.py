@@ -353,16 +353,15 @@ def test_model_ground_tensor_directory_digest_is_derived_from_actual_descriptors
         tensor.digest for tensor in parsed.tensors.values()
     }
     assert model.to_dict()["schema"] == ModelGroundSpec.SCHEMA
-    forged = ModelGroundSpec(
-        model_id=model.model_id,
-        revision=model.revision,
-        architecture=model.architecture,
-        files=model.files,
-        tensors=(),
-        tensor_directory_digest=model.tensor_directory_digest,
-    )
     with pytest.raises(ContractError, match="tensor directory digest"):
-        forged.digest
+        ModelGroundSpec(
+            model_id=model.model_id,
+            revision=model.revision,
+            architecture=model.architecture,
+            files=model.files,
+            tensors=(),
+            tensor_directory_digest=model.tensor_directory_digest,
+        )
 
 
 def model_ground_header():
