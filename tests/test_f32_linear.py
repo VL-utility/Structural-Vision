@@ -2,7 +2,6 @@ from dataclasses import replace
 from fractions import Fraction
 import hashlib
 import json
-import math
 import struct
 
 import pytest
@@ -18,7 +17,6 @@ from structural_vision import (
     RealizerRegistry,
     RealizerSelectionError,
     SafetensorsHeader,
-    TensorWindowStream,
     assemble_tensor_windows,
 )
 from structural_vision.contracts import (
@@ -32,7 +30,6 @@ from structural_vision.f32_linear import (
     F32_LINEAR_OPERATION,
     F32_LINEAR_SEMANTICS,
     F32LinearPlan,
-    F32LinearRealizationError,
     F32LinearRealizer,
     F32LinearRefused,
     F32LinearVerifier,
@@ -345,3 +342,29 @@ def test_f32_linear_plan_rejects_parameter_dtype_mismatch_at_graph_admission():
             graph_inputs=("x",),
             graph_outputs=("y",),
         )
+
+
+def test_f32_intention_binds_the_exact_observed_parameter_streams():
+    fixture = build_fixture()
+    original_plan = fixture["plan"]
+    header = fixture["header"]
+    changed_bytes = struct.pack("<4f", 10.0, 20.0, 30.0, 40.0)
+    changed_window = header.tensor_range_ground(
+        "projection.weight", changed_bytes, range_offset=0
+    )
+    changed_stream = assemble_tensor_windows(
+        header, "projection.weight", (changed_window,)
+    )
+    changed_plan = F32LinearPlan(
+        graph=fixture["graph"],
+        node_id="projection",
+        weight_stream=changed_stream,
+        bias_stream=fixture["bias_stream"],
+    )
+    assert changed_plan.digest != original_plan.digest
+    assert changed_plan.observation()["weight_stream_digest"] != (
+        original_plan.observation()["weight_stream_digest"]
+    )
+    # The original intention must not silently authorize the substituted bytes.
+    request = fixture["request"]
+    assert changed_plan.supports(request) is False
