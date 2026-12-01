@@ -4,6 +4,7 @@ import struct
 import pytest
 
 from structural_vision import DataGround, SafetensorsHeader, SourceScope
+from structural_vision.data_ground import MAX_WINDOW
 from structural_vision.tensor_stream import (
     TensorStreamRefused,
     TensorWindowStream,
