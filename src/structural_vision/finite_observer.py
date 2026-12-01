@@ -18,6 +18,7 @@ from .contracts import (
     ResourceVector,
     canonical_bytes,
     canonical_digest,
+    thaw_json,
 )
 from .data_ground import MAX_WINDOW, DataGround, DataLens, LensView, _value_json
 from .contracts.canonical import freeze_mapping
@@ -224,7 +225,7 @@ class FiniteGroundDocument:
                 or intention.action_alphabet != self.actions
                 or intention.coordinate_domain != "finite-action-word.v1"
                 or intention.horizon is not None
-                or dict(intention.observation) != expected_observation
+                or thaw_json(intention.observation) != expected_observation
             ):
                 raise FiniteGroundRefused("ObserverIntention does not match this finite Ground and projection")
         else:
