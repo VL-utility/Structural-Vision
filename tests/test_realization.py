@@ -18,6 +18,7 @@ from structural_vision.realization import (
     RealizerSelectionError,
     RealizerVerificationError,
     PythonFiniteObserverRealizer,
+    PythonFiniteObserverVerifier,
 )
 
 
@@ -57,7 +58,7 @@ def test_python_finite_realizer_executes_and_independently_replays():
     request = request_for()
     realizer = PythonFiniteObserverRealizer()
     registry = RealizerRegistry()
-    registry.register(realizer)
+    registry.register(realizer, verifier=PythonFiniteObserverVerifier(realizer))
 
     report = registry.realize(request)
 
@@ -169,7 +170,8 @@ class WrongRequestDigestRealizer(PythonFiniteObserverRealizer):
 def test_registry_rejects_a_backend_response_for_another_request():
     request = request_for()
     registry = RealizerRegistry()
-    registry.register(WrongRequestDigestRealizer())
+    realizer = WrongRequestDigestRealizer()
+    registry.register(realizer, verifier=PythonFiniteObserverVerifier(realizer))
     with pytest.raises(RealizerVerificationError, match="request digest"):
         registry.realize(request)
 
@@ -195,7 +197,8 @@ class CorruptingPythonRealizer(PythonFiniteObserverRealizer):
 def test_backend_replay_rejects_a_self_consistent_but_incorrect_output():
     request = request_for()
     registry = RealizerRegistry()
-    registry.register(CorruptingPythonRealizer())
+    realizer = CorruptingPythonRealizer()
+    registry.register(realizer, verifier=PythonFiniteObserverVerifier(realizer))
     with pytest.raises(RealizerVerificationError, match="rejected"):
         registry.realize(request)
 
@@ -219,7 +222,7 @@ def test_request_binds_source_and_intention_identity():
 def test_realizer_registry_checkpoint_is_identity_bound_and_recoverable():
     registry = RealizerRegistry()
     realizer = PythonFiniteObserverRealizer()
-    registry.register(realizer)
+    registry.register(realizer, verifier=PythonFiniteObserverVerifier(realizer))
     checkpoint = registry.checkpoint()
     registry.restore(checkpoint)
 
@@ -262,3 +265,48 @@ def test_registry_validates_all_backend_checkpoints_before_restoring_any():
         registry.restore(checkpoint)
     assert first.restore_calls == 0
     assert second.restore_calls == 0
+
+
+def test_realization_requires_a_separate_registered_verifier_before_execute():
+    class CountingRealizer(PythonFiniteObserverRealizer):
+        def __init__(self):
+            super().__init__()
+            self.execution_count = 0
+
+        def execute(self, request):
+            self.execution_count += 1
+            return super().execute(request)
+
+    realizer = CountingRealizer()
+    registry = RealizerRegistry()
+    registry.register(realizer)
+    with pytest.raises(RealizerVerificationError, match="independently registered verifier"):
+        registry.realize(request_for())
+    assert realizer.execution_count == 0
+
+
+def test_verifier_registry_checkpoint_is_preflighted_before_any_restore():
+    request = request_for()
+    realizer = PythonFiniteObserverRealizer()
+    verifier = PythonFiniteObserverVerifier(realizer)
+    registry = RealizerRegistry()
+    registry.register(realizer, verifier=verifier)
+    checkpoint = registry.checkpoint()
+
+    class RejectingVerifier(PythonFiniteObserverVerifier):
+        def __init__(self, backend):
+            super().__init__(backend)
+            self.restore_calls = 0
+
+        def validate_checkpoint(self, snapshot):
+            return False
+
+        def restore(self, snapshot):
+            self.restore_calls += 1
+
+    rejecting = RejectingVerifier(realizer)
+    second = RealizerRegistry()
+    second.register(realizer, verifier=rejecting)
+    with pytest.raises(RealizationError, match="rejected its checkpoint"):
+        second.restore(checkpoint)
+    assert rejecting.restore_calls == 0
