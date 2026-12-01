@@ -51,7 +51,7 @@ class VLWasmRule90Realizer:
             raise VLWasmUnavailable(f"vl-wasm module does not exist: {path}")
 
         binary = path.read_bytes()
-        if not binary.startswith(b"\\x00asm"):
+        if not binary.startswith(b"\x00asm"):
             raise VLWasmUnavailable("WASM module is invalid or missing the WebAssembly magic header")
 
         try:
