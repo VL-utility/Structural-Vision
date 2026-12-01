@@ -278,7 +278,7 @@ class PersistentStructuralMemory:
                 with self.journal_path.open("r+b") as handle:
                     handle.truncate(start_size)
                     handle.flush()
-                    __import__("os").fsync(handle.fileno())
+                    os.fsync(handle.fileno())
                 raise
 
             self._restore_locked()
