@@ -118,6 +118,11 @@ class ModelFileRef:
         if self.header_source.scope is not SourceScope.PARTIAL_CAPTURE:
             raise ContractError("model header source must use partial-capture scope")
         locator = self.header_source.locator
+        if (
+            self.header_source.source_id != f"{self.model_id}:{self.file_path}:header"
+            or self.header_source.revision != self.revision
+        ):
+            raise ContractError("header source identity differs from the pinned model file")
         if locator.get("byte_start") != 0 or locator.get("byte_end") != self.data_start:
             raise ContractError("header source locator must cover the exact Safetensors prefix")
         if locator.get("file_path") != self.file_path or locator.get("file_size") != self.file_size:
@@ -472,8 +477,8 @@ class ModelGroundSpec:
         files = tuple(self.files)
         if not files or any(not isinstance(item, ModelFileRef) for item in files):
             raise ContractError("ModelGroundSpec requires at least one ModelFileRef")
-        if len({(item.file_path, item.digest) for item in files}) != len(files):
-            raise ContractError("ModelGroundSpec file identities must be unique")
+        if len({item.file_path for item in files}) != len(files):
+            raise ContractError("ModelGroundSpec file paths must be unique")
         if any(item.model_id != self.model_id or item.revision != self.revision for item in files):
             raise ContractError("ModelGroundSpec files must match model identity and revision")
         object.__setattr__(self, "files", tuple(sorted(files, key=lambda item: item.file_path)))
@@ -487,6 +492,10 @@ class ModelGroundSpec:
         architecture: Mapping[str, Any],
         headers: tuple[SafetensorsHeader, ...],
     ) -> "ModelGroundSpec":
+        if not isinstance(headers, (list, tuple)):
+            raise ContractError("headers must be a sequence of SafetensorsHeader objects")
+        if any(not isinstance(item, SafetensorsHeader) for item in headers):
+            raise ContractError("headers must contain only SafetensorsHeader objects")
         ordered_headers = tuple(sorted(headers, key=lambda item: item.model_file.file_path))
         if not ordered_headers:
             raise ContractError("ModelGroundSpec requires at least one Safetensors header")
