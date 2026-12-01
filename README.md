@@ -309,6 +309,6 @@ The implementation should evolve through small, reviewable steps:
 
 
 
-**Version:** 0.0.3 · **Research program:** structural perception through predictive observation
+**Version:** 0.0.4 · **Research program:** structural perception through predictive observation
 
 This project investigates perception as an internal observer that continuously builds, predicts, and refines structure from information.
