@@ -84,7 +84,7 @@ def test_wasm_rule90_matches_independent_python_reference(
 
 def test_wasm_rule90_binary_identity_checkpoint_and_registry_round_trip(wasm_realizer):
     assert len(wasm_realizer.wasm_sha256) == 64
-    assert tuple(wasm_realizer._module.imports) == ()
+    assert tuple(wasm_realizer._module.imports()) == ()
 
     realizer_checkpoint = wasm_realizer.checkpoint()
     assert realizer_checkpoint["wasm_sha256"] == wasm_realizer.wasm_sha256
