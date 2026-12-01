@@ -136,6 +136,18 @@ The companion research is being integrated through a canonical contract layer: i
 
 See [Canonical contracts](docs/contracts.md) and the [ecosystem programme](docs/ecosystem/README.md).
 
+## DataGround and observer-relative reasoning
+
+Structural Vision now admits bounded byte windows as source-linked DataGround objects. Declared lenses provide exact byte, integer, UTF-8, rational-JSON, and IPv4 views while retaining the original source identity. Candidate interpretations are enumerated as separate representations.
+
+A finite deterministic Ground can be described in JSON and reduced for a requested observer projection. The exact quotient includes shortest distinguishing witnesses, a replay-verified result, a typed ObserverIntention, and a content-addressed ObservationReceipt.
+
+See [DataGround and exact finite observers](docs/data-ground.md) and run:
+
+```bash
+python examples/finite_observer.py
+```
+
 ## First observation
 
 Inspect a local file from the command line:
@@ -246,7 +258,7 @@ The repository is organized around open questions:
 src/structural_vision/
   adapters/       Modality-specific observation adapters
   models.py       Observation, unit, relationship, and result contracts
-  contracts/      Source, representation, Ground, intention, and receipt contracts
+  contracts/      Source, representation, Ground, intention, and receipt contracts\n  data_ground.py  Finite byte Grounds and declared structural lenses\n  finite_observer.py  Source-bound finite Ground and exact observer workflow
   latent.py       Deterministic latent-field baseline
   prediction.py  Contextual prediction and residuals
   streaming.py   Incremental predict-before-update observer
@@ -257,7 +269,7 @@ src/structural_vision/
 tests/            Contract, adapter, and engine tests
 examples/         Small reproducible examples
 benchmarks/       Informational batch-versus-stream benchmark
-docs/             Architecture, contracts, ecosystem roadmap, research notes, and SVG
+docs/             Architecture, DataGround, contracts, ecosystem roadmap, research notes, and SVG
 .github/workflows/ Continuous integration
 ```
 
@@ -289,6 +301,6 @@ The implementation should evolve through small, reviewable steps:
 
 
 
-**Version:** 0.0.2 · **Research program:** structural perception through predictive observation
+**Version:** 0.0.3 · **Research program:** structural perception through predictive observation
 
 This project investigates perception as an internal observer that continuously builds, predicts, and refines structure from information.
