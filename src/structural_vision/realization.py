@@ -16,9 +16,8 @@ from .contracts import (
     ResourceVector,
     canonical_bytes,
     canonical_digest,
-    freeze_mapping,
-    thaw_json,
 )
+from .contracts.canonical import freeze_mapping, thaw_json
 from .data_ground import DataGround, _value_json
 from .finite_observer import (
     FiniteGroundDocument,
