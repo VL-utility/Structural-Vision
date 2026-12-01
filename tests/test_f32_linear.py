@@ -406,12 +406,13 @@ def test_tiled_f32_linear_streams_weight_matrix_larger_than_one_window():
         file_path="model.safetensors",
         file_size=8 + header_length + weight_size + len(bias_bytes),
     )
+    split = MAX_WINDOW - 128
     weight_windows = (
         header.tensor_range_ground(
-            "projection.weight", weight_bytes[:MAX_WINDOW], range_offset=0
+            "projection.weight", weight_bytes[:split], range_offset=0
         ),
         header.tensor_range_ground(
-            "projection.weight", weight_bytes[MAX_WINDOW:], range_offset=MAX_WINDOW
+            "projection.weight", weight_bytes[split:], range_offset=split
         ),
     )
     weight_stream = assemble_tensor_windows(
@@ -423,7 +424,11 @@ def test_tiled_f32_linear_streams_weight_matrix_larger_than_one_window():
         (header.tensor_range_ground("projection.bias", bias_bytes),),
     )
     assert weight_stream.byte_length > MAX_WINDOW
-    assert weight_stream.read_range(MAX_WINDOW, input_features * 4) == weight_bytes[MAX_WINDOW:MAX_WINDOW + input_features * 4]
+    crossing_row_offset = 127 * input_features * 4
+    assert crossing_row_offset < split < crossing_row_offset + input_features * 4
+    assert weight_stream.read_range(crossing_row_offset, input_features * 4) == (
+        weight_bytes[crossing_row_offset:crossing_row_offset + input_features * 4]
+    )
 
     model = ModelGroundSpec.from_headers(
         model_id="example/tiled-linear",
