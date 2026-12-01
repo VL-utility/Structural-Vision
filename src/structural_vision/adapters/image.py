@@ -53,7 +53,12 @@ class ImageAdapter:
                     top = round(gy * image_height / grid)
                     bottom = round((gy + 1) * image_height / grid)
                     patch = image.crop((left, top, max(left + 1, right), max(top + 1, bottom)))
-                    values = list(patch.getdata())
+                    # Pillow 12.1 deprecated getdata(); retain compatibility with
+                    # older Pillow versions while using the replacement when present.
+                    get_flattened_data = getattr(patch, "get_flattened_data", None)
+                    values = list(
+                        get_flattened_data() if get_flattened_data is not None else patch.getdata()
+                    )
                     count = len(values)
                     mean = sum(values) / max(count, 1)
                     variance = sum((value - mean) ** 2 for value in values) / max(count, 1)

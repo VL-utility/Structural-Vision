@@ -12,6 +12,7 @@ from typing import Any
 
 from .contracts import (
     ContractError,
+    GroundRef,
     RepresentationRef,
     SourceRef,
     SourceScope,
@@ -602,3 +603,8 @@ class ModelGroundSpec:
     @property
     def digest(self) -> str:
         return canonical_digest(self.SCHEMA, self.to_dict())
+
+    @property
+    def ref(self) -> GroundRef:
+        """Expose this immutable model Ground through the shared GroundRef contract."""
+        return GroundRef(self.model_id, self.revision, self.digest)
