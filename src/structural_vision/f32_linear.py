@@ -8,7 +8,7 @@ import hashlib
 import math
 import struct
 import time
-from typing import Mapping
+from typing import Any, Mapping
 
 from .contracts import (
     ContractError,
