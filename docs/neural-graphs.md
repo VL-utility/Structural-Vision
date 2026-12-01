@@ -102,6 +102,61 @@ The graph-lift scope is therefore
 `model-bound-topology-and-parameter-range-linkage-only`. Architecture-family
 contracts and independently verified graph derivations remain separate work.
 
+
+## Architecture-family contracts
+
+\`standard_architecture_family_contracts()\` returns versioned graph-pattern
+contracts for four composable families: \`dense-ffn\`,
+\`hybrid-linear-attention\`, \`moe-routing\`, and \`multimodal-subgraph\`.
+
+The family assessment requires both:
+1. an explicit \`architecture_family\` claim in the pinned
+   \`ModelGroundSpec.architecture\` mapping; and
+2. the contract's required operator-pattern evidence on graph nodes that
+   contribute transitively to the declared graph outputs.
+
+All four standard contracts also require at least two graph parameter values
+bound to tensor descriptors in the same ModelGround. The MoE contract requires
+distinct \`expert_id\` values across at least two expert branches. The multimodal
+contract requires at least two supported modality labels and an explicit
+\`modality_input\` edge from each encoder to a distinct graph input.
+
+\`\`\`python
+from structural_vision import (
+    ArchitectureFamilyVerifier,
+    assess_architecture_families,
+)
+
+classification = assess_architecture_families(graph)
+assert ArchitectureFamilyVerifier().verify_classification(
+    graph,
+    tuple(standard_architecture_family_contracts()),
+    classification,
+)
+print(classification.status, classification.selected_family_id)
+\`\`\`
+
+Assessment statuses are deliberately non-binary:
+- \`supported\`: explicit claim plus complete required graph and parameter evidence; all required matched operators have declared semantics.
+- \`partial\`: some structure is present but a required pattern/parameter is missing, the config claim is absent, or matched operators remain unresolved.
+- \`conflict\`: a present family claim is invalid or disagrees with the contract.
+- \`unresolved\`: no required graph pattern was found.
+- Aggregate \`ambiguous\`: more than one family contract is independently supported; no family is selected.
+
+The verifier rebuilds the assessment from the graph, its pinned ModelGround,
+and the immutable contract definitions. The assessment binds both graph and
+ModelGround digests, family-contract digest, matched node identities, missing
+requirements, unresolved nodes and conflict reasons.
+
+**Evidence boundary:** the ModelGround family field is a declaration supplied
+by the model/config acquisition layer. Its digest pins the declaration, but
+this subsystem does not authenticate that config against a remote repository.
+The node patterns are structural evidence, not proof of the mathematical law
+implemented by an operator. Unresolved operator semantics remain unresolved;
+family support never upgrades them. Architecture-family contracts are not a
+framework-level computation graph equivalence proof, a model-logit proof, or a
+behavioral capability certificate.
+
 ## Example
 
 ```python
