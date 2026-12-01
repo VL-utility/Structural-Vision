@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from fractions import Fraction
 import hashlib
 import math
 import struct
 import time
-from typing import Any, Mapping
+from typing import Mapping
 
 from .contracts import (
     ContractError,
@@ -22,12 +22,10 @@ from .contracts import (
 )
 from .contracts.canonical import thaw_json
 from .data_ground import DataGround, MAX_WINDOW
-from .neural_graph import NeuralGraphRefused, NeuralGraphSpec
+from .neural_graph import NeuralGraphSpec
 from .realization import (
     RealizationRequest,
     RealizationResponse,
-    RealizerError,
-    RealizerVerificationError,
     VerifierSpec,
 )
 from .tensor_stream import TensorStreamRefused, TensorWindowStream
