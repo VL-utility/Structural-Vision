@@ -384,7 +384,7 @@ def test_qwen_head_set_is_one_atomic_snapshot_and_resumes_all_heads(tmp_path):
         page_store=memory.pages,
     )
     assert len(genesis.tensors) == 4
-    assert genesis.cursor["head_ids"] == [0, 1]
+    assert genesis.cursor["head_ids"] == (0, 1)
     assert genesis.cursor["coverage"] == "declared_head_subset"
     memory.put_model_state(genesis, genesis_receipt, expected_revision=0)
 
