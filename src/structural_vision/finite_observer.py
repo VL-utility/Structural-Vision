@@ -1,0 +1,335 @@
+"""Observer-relative exact quotients formed from a DataGround JSON description."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import time
+from collections.abc import Mapping, Sequence
+from types import MappingProxyType
+from typing import Any
+
+from .contracts import (
+    EpistemicStatus,
+    GroundSpec,
+    ObserverIntention,
+    ObservationReceipt,
+    RealizerSpec,
+    RepresentationRef,
+    ResourceVector,
+    canonical_bytes,
+    canonical_digest,
+)
+from .data_ground import MAX_WINDOW, DataGround, DataLens, LensView, _value_json
+from .contracts.canonical import freeze_mapping
+from .models import Observation
+from .quotient import (
+    FiniteObservationSystem,
+    FutureObservationQuotient,
+    minimize_future_observer,
+)
+
+FINITE_GROUND_SCHEMA = "structural-vision.finite-transition-system.v1"
+MAX_FINITE_STATES = 256
+MAX_FINITE_ACTIONS = 32
+
+
+class FiniteGroundRefused(ValueError):
+    """A finite Ground description does not satisfy its declared contract."""
+
+
+def _names(value: Any, name: str, limit: int) -> tuple[str, ...]:
+    if not isinstance(value, tuple) or not 1 <= len(value) <= limit:
+        raise FiniteGroundRefused(f"{name} must contain 1..{limit} entries")
+    if any(type(item) is not str or not item.strip() for item in value):
+        raise FiniteGroundRefused(f"{name} entries must be non-empty strings")
+    if len(value) != len(set(value)):
+        raise FiniteGroundRefused(f"{name} entries must be unique")
+    return value
+
+
+@dataclass(frozen=True, slots=True)
+class FiniteObserverResult:
+    """One intention-specific quotient with source, Ground, and receipt bindings."""
+
+    source_observation: Observation
+    lens_view: LensView
+    ground: GroundSpec
+    intention: ObserverIntention
+    system: FiniteObservationSystem
+    quotient: FutureObservationQuotient
+    receipt: ObservationReceipt
+    quotient_payload: Mapping[str, Any]
+
+    @property
+    def state_count(self) -> int:
+        return self.quotient.state_count
+
+    @property
+    def register_width(self) -> int:
+        return self.quotient.register_width
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "quotient_payload", freeze_mapping(self.quotient_payload, "quotient_payload")
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class FiniteGroundDocument:
+    """A source-bound finite deterministic transition system described by JSON."""
+
+    data_ground: DataGround
+    source_observation: Observation
+    lens_view: LensView
+    ground: GroundSpec
+    states: tuple[str, ...]
+    actions: tuple[str, ...]
+    transitions: Mapping[str, Mapping[str, str]]
+    output_fields: tuple[str, ...]
+    outputs: Mapping[str, Mapping[str, Any]]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "transitions",
+            MappingProxyType({
+                state: MappingProxyType(dict(row))
+                for state, row in self.transitions.items()
+            }),
+        )
+        object.__setattr__(
+            self,
+            "outputs",
+            MappingProxyType({
+                state: MappingProxyType(dict(row))
+                for state, row in self.outputs.items()
+            }),
+        )
+
+    @classmethod
+    def from_data_ground(cls, data_ground: DataGround) -> "FiniteGroundDocument":
+        if not isinstance(data_ground, DataGround):
+            raise FiniteGroundRefused("finite Ground construction requires a DataGround")
+        source_observation = data_ground.to_observation()
+        lens_view = data_ground.interpret(DataLens("json"))
+        document = lens_view.value
+        if not isinstance(document, Mapping):
+            raise FiniteGroundRefused("finite Ground JSON root must be an object")
+        if document.get("schema") != FINITE_GROUND_SCHEMA:
+            raise FiniteGroundRefused(f"expected schema {FINITE_GROUND_SCHEMA!r}")
+        ground_id = document.get("ground_id")
+        revision = document.get("revision")
+        if type(ground_id) is not str or not ground_id.strip():
+            raise FiniteGroundRefused("ground_id must be a non-empty string")
+        if type(revision) is not str or not revision.strip():
+            raise FiniteGroundRefused("revision must be a non-empty string")
+
+        states = _names(document.get("states"), "states", MAX_FINITE_STATES)
+        actions = _names(document.get("actions"), "actions", MAX_FINITE_ACTIONS)
+        raw_transitions = document.get("transitions")
+        raw_outputs = document.get("observations")
+        if not isinstance(raw_transitions, Mapping) or set(raw_transitions) != set(states):
+            raise FiniteGroundRefused("transitions must define exactly one row for every state")
+        if not isinstance(raw_outputs, Mapping) or set(raw_outputs) != set(states):
+            raise FiniteGroundRefused("observations must define exactly one row for every state")
+
+        transitions: dict[str, Mapping[str, str]] = {}
+        outputs: dict[str, Mapping[str, Any]] = {}
+        fields: tuple[str, ...] | None = None
+        for state in states:
+            row = raw_transitions[state]
+            if not isinstance(row, Mapping) or set(row) != set(actions):
+                raise FiniteGroundRefused(f"transition row for {state!r} must define every action exactly")
+            if any(type(target) is not str or target not in states for target in row.values()):
+                raise FiniteGroundRefused(f"transition row for {state!r} targets an undeclared state")
+            transitions[state] = dict(row)
+
+            observation = raw_outputs[state]
+            if not isinstance(observation, Mapping) or not observation:
+                raise FiniteGroundRefused(f"observation row for {state!r} must be a non-empty object")
+            current_fields = tuple(sorted(observation))
+            if any(type(field) is not str or not field.strip() for field in current_fields):
+                raise FiniteGroundRefused("observation field names must be non-empty strings")
+            if fields is None:
+                fields = current_fields
+            elif current_fields != fields:
+                raise FiniteGroundRefused("every state must declare the same observation fields")
+            outputs[state] = dict(observation)
+
+        assert fields is not None
+        ground = GroundSpec(
+            ground_id=ground_id,
+            revision=revision,
+            language="structural-vision.finite-json-ground.v1",
+            state_space={
+                "states": list(states),
+                "actions": list(actions),
+                "observation_fields": list(fields),
+            },
+            transitions=("total-deterministic",),
+            invariants=("successors-in-state-set", "observation-fields-total"),
+            observers=tuple(f"field:{field}" for field in fields),
+            cost_model={"transition_model": "finite-table"},
+            evidence={
+                "source_ref_digest": data_ground.source.digest,
+                "data_ground_digest": data_ground.digest,
+                "lens_view_digest": lens_view.digest,
+                "source_scope": data_ground.source.scope.value,
+            },
+        )
+        return cls(
+            data_ground=data_ground,
+            source_observation=source_observation,
+            lens_view=lens_view,
+            ground=ground,
+            states=states,
+            actions=actions,
+            transitions=transitions,
+            output_fields=fields,
+            outputs=outputs,
+        )
+
+    def observe(
+        self,
+        projection: Sequence[str],
+        *,
+        budget: ResourceVector | None = None,
+        realizer: RealizerSpec | None = None,
+    ) -> FiniteObserverResult:
+        """Form and verify the exact coarsest quotient for one output projection."""
+        if isinstance(projection, (str, bytes)):
+            raise FiniteGroundRefused("projection must be a sequence of observation fields")
+        selected = tuple(projection)
+        if not selected or len(selected) != len(set(selected)):
+            raise FiniteGroundRefused("projection must be non-empty and contain unique fields")
+        if any(type(field) is not str or field not in self.output_fields for field in selected):
+            raise FiniteGroundRefused("projection contains an undeclared observation field")
+
+        budget_value = budget or ResourceVector(
+            latency_ns=60_000_000_000,
+            compute_ops=10_000_000,
+            memory_bytes=64 * 1024 * 1024,
+            bytes_read=MAX_WINDOW,
+            communication_bytes=0,
+            verification_ops=10_000_000,
+            recovery_ops=1_000_000,
+        )
+        if len(self.data_ground.data) > budget_value.bytes_read:
+            raise FiniteGroundRefused("observed source exceeds the intention byte-read budget")
+
+        started = time.perf_counter_ns()
+        projected: dict[str, str] = {}
+        for state in self.states:
+            value = [_value_json(self.outputs[state][field]) for field in selected]
+            projected[state] = canonical_bytes(value).decode("utf-8")
+
+        system = FiniteObservationSystem(
+            states=self.states,
+            actions=self.actions,
+            transitions={
+                (state, action): self.transitions[state][action]
+                for state in self.states
+                for action in self.actions
+            },
+            observations=projected,
+        )
+        quotient = minimize_future_observer(system)
+
+        witnesses: list[str] = []
+        for left_index, left in enumerate(quotient.representatives):
+            for right in quotient.representatives[left_index + 1:]:
+                word = quotient.distinguishing_word(system, left, right)
+                if word is None:
+                    raise RuntimeError("distinct quotient classes lack a distinguishing word")
+                witnesses.append(canonical_digest(
+                    "structural-vision.distinguishing-word.v1",
+                    {"left": left, "right": right, "word": list(word)},
+                ))
+
+        representation = RepresentationRef.from_payload(
+            "structural-vision.finite-projected-observation",
+            "1",
+            {
+                "source": self.data_ground.source.to_dict(),
+                "lens": self.lens_view.contract.to_dict(),
+                "projection": list(selected),
+                "outputs": projected,
+            },
+        )
+        intention = ObserverIntention(
+            ground=self.ground.ref,
+            subject=self.data_ground.source,
+            task="minimize-future-observer",
+            observation={
+                "kind": "finite-future-observation",
+                "fields": list(selected),
+                "equivalence": "all-finite-action-words",
+            },
+            coordinate_domain="finite-action-word.v1",
+            projection=selected,
+            action_alphabet=self.actions,
+            horizon=None,
+            budget=budget_value,
+            authority_requirements=("read-source", "form-exact-finite-quotient"),
+        )
+        result_payload = {
+            "schema": "structural-vision.finite-observer-result.v1",
+            "source_ref_digest": self.data_ground.source.digest,
+            "ground_ref": self.ground.ref.to_dict(),
+            "projection": list(selected),
+            "block_of": [[state, quotient.block_of[state]] for state in self.states],
+            "representatives": list(quotient.representatives),
+            "observations": list(quotient.observations),
+            "transitions": [list(row) for row in quotient.transitions],
+            "actions": list(quotient.actions),
+            "refinement_rounds": quotient.refinement_rounds,
+            "state_count": quotient.state_count,
+            "register_width": quotient.register_width,
+        }
+        output_digest = canonical_digest("structural-vision.finite-observer-output.v1", result_payload)
+        elapsed = time.perf_counter_ns() - started
+        measured_resources = ResourceVector(
+            latency_ns=elapsed,
+            bytes_read=len(self.data_ground.data),
+        )
+        if not measured_resources.within(budget_value):
+            raise FiniteGroundRefused("observer execution exceeded the declared resource budget")
+        realizer = realizer or RealizerSpec(
+            "structural-vision.python-reference",
+            "1",
+            ("finite-future-quotient", "shortest-distinguishing-words", "replay-verification"),
+            numerical_semantics="exact-discrete",
+            evidence_tier="local",
+        )
+        receipt = ObservationReceipt(
+            source=self.data_ground.source,
+            representation=representation,
+            ground=self.ground.ref,
+            intention=intention,
+            realizer=realizer,
+            status=EpistemicStatus.EXACT,
+            output_digest=output_digest,
+            evidence_scope="complete-finite-total-deterministic-system",
+            witnesses=tuple(witnesses),
+            resources=measured_resources,
+            metadata={
+                "state_count": len(self.states),
+                "action_count": len(self.actions),
+                "quotient_state_count": quotient.state_count,
+                "witness_pair_count": len(witnesses),
+                "measured_resource_dimensions": ["latency_ns", "bytes_read"],
+                "budget_enforced_dimensions": ["latency_ns", "bytes_read"],
+            },
+        )
+        if not quotient.verify(system) or not receipt.verify():
+            raise RuntimeError("finite observer result failed independent verification")
+        return FiniteObserverResult(
+            source_observation=self.source_observation,
+            lens_view=self.lens_view,
+            ground=self.ground,
+            intention=intention,
+            system=system,
+            quotient=quotient,
+            receipt=receipt,
+            quotient_payload=result_payload,
+        )

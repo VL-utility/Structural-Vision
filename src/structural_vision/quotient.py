@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Hashable, Mapping, Sequence
 
 
@@ -19,20 +20,30 @@ class FiniteObservationSystem:
     observations: Mapping[Hashable, Hashable]
 
     def __post_init__(self) -> None:
-        if len(set(self.states)) != len(self.states):
+        if isinstance(self.states, (str, bytes)) or isinstance(self.actions, (str, bytes)):
+            raise ValueError("states and actions must be sequences of labels")
+        states = tuple(self.states)
+        actions = tuple(self.actions)
+        if len(set(states)) != len(states):
             raise ValueError("states must be unique")
-        if len(set(self.actions)) != len(self.actions):
+        if len(set(actions)) != len(actions):
             raise ValueError("actions must be unique")
-        if set(self.observations) != set(self.states):
+        if not isinstance(self.observations, Mapping) or set(self.observations) != set(states):
             raise ValueError("every state needs exactly one observation")
-        for state in self.states:
+        if not isinstance(self.transitions, Mapping):
+            raise ValueError("transitions must be a mapping")
+        expected = {(state, action) for state in states for action in actions}
+        if set(self.transitions) != expected:
+            raise ValueError("transition system must be total and define exactly one successor for each state/action pair")
+        for state in states:
             hash(self.observations[state])
-            for action in self.actions:
-                key = (state, action)
-                if key not in self.transitions:
-                    raise ValueError("transition system must be total")
-                if self.transitions[key] not in self.states:
+            for action in actions:
+                if self.transitions[(state, action)] not in states:
                     raise ValueError("transition target must belong to the declared state set")
+        object.__setattr__(self, "states", states)
+        object.__setattr__(self, "actions", actions)
+        object.__setattr__(self, "transitions", MappingProxyType(dict(self.transitions)))
+        object.__setattr__(self, "observations", MappingProxyType(dict(self.observations)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +54,13 @@ class FutureObservationQuotient:
     transitions: tuple[tuple[int, ...], ...]
     actions: tuple[Hashable, ...]
     refinement_rounds: int
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "block_of", MappingProxyType(dict(self.block_of)))
+        object.__setattr__(self, "representatives", tuple(self.representatives))
+        object.__setattr__(self, "observations", tuple(self.observations))
+        object.__setattr__(self, "transitions", tuple(tuple(row) for row in self.transitions))
+        object.__setattr__(self, "actions", tuple(self.actions))
 
     @property
     def state_count(self) -> int:

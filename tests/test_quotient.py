@@ -55,3 +55,30 @@ def test_finite_system_requires_total_transitions() -> None:
             {("a", "x"): "b"},
             {"a": 0, "b": 0},
         )
+
+
+def test_finite_observation_system_rejects_extra_transition_entries():
+    source = equivalent_pair()
+    changed = dict(source.transitions)
+    changed[("extra", "stay")] = "a0"
+    with pytest.raises(ValueError, match="exactly one successor"):
+        FiniteObservationSystem(
+            source.states, source.actions, changed, source.observations
+        )
+
+
+def test_finite_observation_system_freezes_source_mappings():
+    source = equivalent_pair()
+    transitions = dict(source.transitions)
+    observations = dict(source.observations)
+    system = FiniteObservationSystem(
+        source.states, source.actions, transitions, observations
+    )
+    transitions[("a0", "stay")] = "b"
+    observations["a0"] = "changed"
+    assert system.transitions[("a0", "stay")] == "a0"
+    assert system.observations["a0"] == "same"
+
+    quotient = minimize_future_observer(system)
+    with pytest.raises(TypeError):
+        quotient.block_of["a0"] = 99
