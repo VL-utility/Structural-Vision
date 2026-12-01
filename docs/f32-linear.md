@@ -48,6 +48,6 @@ This reference backend is intentionally limited to:
 - finite input, parameter, and output values;
 - no more than the DataGround byte-window limit for the input vector.
 
-Larger tensor streams remain addressable and iterable, but this first linear realizer refuses to materialize them. A future tiled operator can consume bounded stream chunks and specify accumulation order/reduction semantics explicitly.
+Larger weight tensors remain addressable and iterable; this linear realizer streams rows while keeping the working set bounded. A future tiled operator can consume bounded stream chunks and specify accumulation order/reduction semantics explicitly.
 
 See `examples/f32_linear.py` for an executable synthetic example.
