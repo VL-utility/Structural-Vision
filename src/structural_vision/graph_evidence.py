@@ -127,6 +127,8 @@ class TensorSourceRangeEvidenceReceipt:
             window_digest = _digest(window["window_sha256"], f"window {index} hash")
             if end - start != length:
                 raise GraphEvidenceRefused(f"window evidence {index} byte range length is inconsistent")
+            if self.byte_length > 0 and length == 0:
+                raise GraphEvidenceRefused("zero-byte windows are not admissible in a non-empty tensor cover")
             if source.get("content_digest") != window_digest:
                 raise GraphEvidenceRefused(f"window evidence {index} bytes differ from SourceRef content digest")
             locator = source.get("locator")
@@ -196,6 +198,39 @@ class TensorSourceRangeEvidenceReceipt:
             source_scope_summary=_source_scope_summary(tuple(scopes)),
             window_evidence=tuple(window_evidence),
         )
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any]) -> "TensorSourceRangeEvidenceReceipt":
+        expected = {
+            "schema", "tensor_name", "tensor_descriptor_digest",
+            "model_file_ref_digest", "header_digest", "stream_digest",
+            "byte_length", "content_sha256", "source_scope_summary",
+            "window_evidence", "complete_cover", "receipt_digest",
+        }
+        if not isinstance(payload, Mapping) or set(payload) != expected:
+            raise GraphEvidenceRefused("tensor source-range receipt fields are invalid")
+        if payload["schema"] != cls.SCHEMA or payload["complete_cover"] is not True:
+            raise GraphEvidenceRefused("unsupported or incomplete tensor source-range receipt")
+        try:
+            receipt = cls(
+                tensor_name=payload["tensor_name"],
+                tensor_descriptor_digest=payload["tensor_descriptor_digest"],
+                model_file_ref_digest=payload["model_file_ref_digest"],
+                header_digest=payload["header_digest"],
+                stream_digest=payload["stream_digest"],
+                byte_length=payload["byte_length"],
+                content_sha256=payload["content_sha256"],
+                source_scope_summary=payload["source_scope_summary"],
+                window_evidence=tuple(payload["window_evidence"]),
+                receipt_digest=payload["receipt_digest"],
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            if isinstance(exc, GraphEvidenceRefused):
+                raise
+            raise GraphEvidenceRefused("tensor source-range receipt could not be reconstructed") from exc
+        if receipt.to_dict() != dict(payload):
+            raise GraphEvidenceRefused("tensor source-range receipt is not canonically normalized")
+        return receipt
 
     def payload_dict(self) -> dict[str, Any]:
         return {
