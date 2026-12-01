@@ -39,6 +39,69 @@ A NeuralGraphSpec validates:
 
 This allows dense, hybrid-attention, MoE, recurrent, and multimodal model graphs to share one dependency contract while retaining architecture-specific operator semantics.
 
+
+## Independently checked graph-lift evidence
+
+A `GraphLiftReceipt` composes an admitted `NeuralGraphSpec` with complete
+`TensorWindowStream` evidence for every unique parameter descriptor referenced
+by the graph.
+
+```python
+from structural_vision import (
+    GraphLiftVerifier,
+    PersistentStructuralMemory,
+    build_graph_lift_receipt,
+)
+
+receipt = build_graph_lift_receipt(graph, parameter_streams)
+assert receipt.verify()
+assert GraphLiftVerifier().verify(graph, parameter_streams, receipt)
+
+memory.put_graph_lift_receipt(
+    "models/example/graph-lifts/main",
+    receipt,
+    graph=graph,
+    streams=parameter_streams,
+    expected_revision=0,
+)
+restored = PersistentStructuralMemory(memory_root).get_graph_lift_receipt(
+    "models/example/graph-lifts/main"
+)
+assert GraphLiftVerifier().verify(graph, parameter_streams, restored)
+```
+
+The receipt binds the model ID/revision, ModelGround digest, tensor-directory
+digest, graph digest, graph inputs/outputs, node and value digests, each
+parameter-to-TensorDescriptor binding, and one source-range receipt per unique
+parameter tensor. Each range receipt preserves the complete ordered SourceRef
+set, relative and absolute offsets, per-window byte hashes, tensor stream
+digest, and full concatenated content digest.
+
+`GraphLiftVerifier` independently rechecks the raw source windows. It validates
+their pinned model file and descriptor, source ID/revision, SourceRef content
+hash, Safetensors header/descriptor provenance, absolute coordinates, exact
+contiguous cover, concatenated tensor hash, and reconstructed TensorWindowStream
+digest. It then rebuilds the entire graph-lift receipt and compares it with the
+supplied receipt.
+
+### Evidence boundary
+
+- A complete `OBSERVED_RANGE` cover is still observed evidence. It does not
+  establish that arbitrary supplied bytes came from the declared model file.
+- Existing `VERIFIED_RANGE` scopes are preserved as asserted by their acquisition
+  SourceRefs; the graph-lift verifier does not create or independently upgrade
+  those authenticity claims.
+- A mixed set of observed and verified windows is reported as mixed, never
+  summarized as a fully verified tensor.
+- An empty tensor has an explicit empty complete cover.
+- `semantics_status="declared"` remains a declaration. The receipt always
+  records `operator_semantics_verified=false`; it does not prove operator laws,
+  architecture-family correctness, framework graph equivalence, or model logits.
+
+The graph-lift scope is therefore
+`model-bound-topology-and-parameter-range-linkage-only`. Architecture-family
+contracts and independently verified graph derivations remain separate work.
+
 ## Example
 
 ```python
