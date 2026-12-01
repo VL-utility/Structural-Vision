@@ -252,7 +252,7 @@ class BF16LinearPlan:
                 or descriptor.shape != (output_features,)
                 or self.bias_stream.byte_length > MAX_WINDOW
             ):
-                raise BF16LinearRefused("bias parameter must bind to an BF16 vector matching output features")
+                raise BF16LinearRefused("bias parameter must bind to a BF16 vector matching output features")
             if self.bias_stream.header.model_file.digest not in {
                 item.digest for item in self.graph.model_ground.files
             }:
@@ -367,9 +367,14 @@ class BF16LinearPlan:
         if self.bias_stream is not None:
             compute_ops += self.output_features
         bytes_read = input_bytes + self.parameter_bytes
-        # Candidate and verifier hold the input, one weight row, optional bias,
-        # and bounded output; the complete weight tensor is never materialized.
-        memory_bytes = input_bytes + row_bytes + bias_bytes + output_bytes
+        # Conservative Python candidate working-set estimate: input/weight
+        # float tuples, one product list, optional bias tuple, raw window bytes,
+        # and bounded output buffer. This is an estimate, not a measurement.
+        memory_bytes = (
+            input_bytes + row_bytes + bias_bytes + output_bytes
+            + 128 * self.input_features
+            + 64 * self.output_features
+        )
         return ResourceVector(
             latency_ns=max(1, compute_ops) * 500,
             compute_ops=compute_ops,
@@ -478,6 +483,7 @@ class BF16LinearRealizer:
                 "estimated_compute_ops": estimate.compute_ops,
                 "estimated_working_bytes": estimate.memory_bytes,
                 "measured_resource_dimensions": ["latency_ns", "bytes_read"],
+                "working_memory_estimate": "conservative-python-container-and-float-object-estimate",
                 "unmeasured_resource_dimensions": [
                     "compute_ops", "memory_bytes", "communication_bytes",
                     "verification_ops", "recovery_ops",
