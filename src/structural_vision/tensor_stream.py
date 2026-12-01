@@ -10,7 +10,7 @@ from typing import Any, Iterator
 
 from .contracts import ContractError, SourceScope, canonical_digest
 from .data_ground import DataGround, MAX_WINDOW
-from .model_ground import ModelGroundRefused, SafetensorsHeader, TensorDescriptor
+from .model_ground import SafetensorsHeader
 
 
 TENSOR_STREAM_SCHEMA = "structural-vision.tensor-window-stream.v1"
