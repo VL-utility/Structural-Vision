@@ -10,6 +10,7 @@ import pytest
 from structural_vision import (
     DataGround,
     ModelGroundSpec,
+    NeuralGraphRefused,
     NeuralGraphSpec,
     NeuralOperatorNode,
     NeuralValueSpec,
@@ -198,13 +199,7 @@ def test_f32_linear_candidate_is_accepted_by_independent_exact_rational_verifier
 
 def test_f32_linear_without_bias_is_supported():
     fixture = build_fixture()
-    plan = F32LinearPlan(
-        graph=fixture["graph"],
-        node_id="projection",
-        weight_stream=fixture["weight_stream"],
-        bias_stream=None,
-    )
-    # Make the corresponding graph node consume only x and W.
+    # Make the graph node consume only x and W.
     graph = NeuralGraphSpec(
         model_ground=fixture["model_ground"],
         values={
