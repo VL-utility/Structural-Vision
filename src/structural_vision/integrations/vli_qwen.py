@@ -188,7 +188,7 @@ def _checkpoint_payload(checkpoint: Mapping[str, Any]) -> dict[str, Any]:
         raise QwenStateAdapterRefused("unsupported native Qwen checkpoint schema")
     payload = {key: value for key, value in checkpoint.items() if key != "checkpoint_digest"}
     actual = _native_digest(QWEN_CAUSAL_CHECKPOINT_SCHEMA, payload)
-    if native_checkpoint_digest != actual:
+    if checkpoint["checkpoint_digest"] != actual:
         raise QwenStateAdapterRefused("native Qwen checkpoint digest mismatch")
     return payload
 
@@ -254,7 +254,7 @@ class QwenCausalStateAdapter:
 
         native_checkpoint = native_head.checkpoint()
         checkpoint = _checkpoint_payload(native_checkpoint)
-        native_checkpoint_digest = native_checkpoint["checkpoint_digest"]
+        native_checkpoint_digest = native_native_checkpoint_digest
         head_id = checkpoint["head_id"]
         history = _finite_rows(
             checkpoint["history"], width=QWEN_HISTORY_WIDTH,
@@ -305,7 +305,7 @@ class QwenCausalStateAdapter:
         cursor = {
             "runtime_family": QWEN_CURSOR_FAMILY,
             "native_checkpoint_schema": QWEN_CAUSAL_CHECKPOINT_SCHEMA,
-            "native_checkpoint_digest": checkpoint["checkpoint_digest"],
+            "native_checkpoint_digest": native_checkpoint_digest,
             "native_ground_digest": ground["ground_digest"],
             "native_model": ground["model"],
             "native_revision": ground["revision"],
@@ -362,7 +362,7 @@ class QwenCausalStateAdapter:
                 "structural-vision.vli-qwen-causal-head-state",
                 self.revision,
                 {
-                    "native_checkpoint_digest": checkpoint["checkpoint_digest"],
+                    "native_checkpoint_digest": native_checkpoint_digest,
                     "native_ground_digest": ground["ground_digest"],
                     "cursor": cursor,
                     "tensor_descriptors": [tensor.to_dict() for tensor in sorted(tensors, key=lambda item: item.name)],
@@ -383,7 +383,7 @@ class QwenCausalStateAdapter:
             ),
             metadata={
                 "native_runtime_schema": QWEN_CAUSAL_HEAD_SCHEMA,
-                "native_checkpoint_digest": checkpoint["checkpoint_digest"],
+                "native_checkpoint_digest": native_checkpoint_digest,
                 "native_index_sha256": ground["index_sha256"],
                 "native_head_id": head_id,
                 "native_position": checkpoint["position"],
