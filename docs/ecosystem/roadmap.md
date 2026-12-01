@@ -139,6 +139,7 @@ Converge E-CPU Structural Memory and The Virtual Layer's persistent storage mech
 **Acceptance tests**
 
 - [x] Differential parity between the pinned Rust Rule 90 kernel and an independent stepwise Python verifier, under the same source/Ground/intention contract.
+- [x] Extend the same periodic-ring Rule 90 operation to the import-free `vl-wasm` substrate; verify zero imports, 1,001 WASM parity/boundary cases, and end-to-end parity through the Structural Vision realizer protocol.
 - [ ] Extend differential parity across Python, Rust, WASM, and accelerator backends for additional exact deterministic operations.
 - [ ] Typed precision and error-enclosure reports for approximate numerical paths.
 - [x] Resource estimates are checked before execution; execution and verifier latency are checked against the intention budget.
@@ -148,7 +149,7 @@ Converge E-CPU Structural Memory and The Virtual Layer's persistent storage mech
 - [x] Registry checkpoints bind exact backend/verifier identities, validate all snapshots, and then delegate restoration.
 - [ ] Recovery and placement changes preserve semantic identities and accepted state across heterogeneous hosts.
 
-**Implemented protocol:** `realization.py`, `vlcore.py`, `tests/test_realization.py`, `tests/test_vlcore_native.py`, `.github/workflows/vl-core-native.yml`, `docs/realization.md`, and `examples/realization.py`. The Python finite-observer path remains the quotient reference; the optional native Rule 90 kernel is a separately scoped parity target.
+**Implemented protocol:** `realization.py`, `vlcore.py`, `vlwasm.py`, `tests/test_realization.py`, `tests/test_vlcore_native.py`, `tests/test_vlwasm.py`, `.github/workflows/vl-core-native.yml`, `.github/workflows/vl-wasm-conformance.yml`, `docs/realization.md`, and `examples/realization.py`. The Python finite-observer path remains the quotient reference; exact periodic Rule 90 is now a shared native Rust/WASM parity target.
 
 ## M6 — Model and learned-system Grounds
 
