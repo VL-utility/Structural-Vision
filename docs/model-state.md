@@ -89,3 +89,12 @@ Those stronger claims require a model-specific realizer/verifier pair, such as t
 - **Structural Vision:** ModelGround/NeuralGraph identity, ObservationReceipt, 4 KiB CAS pages, append-only revisions, and compare-and-swap journal semantics.
 
 The first implementation deliberately brings the storage and identity contract across without claiming to have ported the Qwen model runtime.
+
+
+## Native VL-I Qwen adapter
+
+The optional `structural_vision.integrations.QwenCausalStateAdapter` bridges the native VL-I selected-head checkpoint to ModelStateSnapshot v2. It stores convolution history and the 128×128 recurrent matrix as F64 CAS tensors, with the upstream checkpoint digest, model/index identity, head ID, native position, genesis, and chain preserved in the runtime cursor.
+
+On restore, Structural Vision verifies its own receipt and pages, reconstructs the native checkpoint envelope, recomputes the VL-I checkpoint digest, and invokes the supplied native class's `restore()` method. The adapter can then compare one subsequent step between an uninterrupted and resumed native head.
+
+See [VL-I Qwen state integration](integrations/vli-qwen-state.md). The core test uses a deterministic protocol fixture; an actual pinned pretrained-weight continuation run remains separate and is not claimed by that fixture.
