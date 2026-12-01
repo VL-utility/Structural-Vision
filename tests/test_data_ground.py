@@ -225,3 +225,28 @@ def test_finite_observer_requires_declared_nonempty_projection():
     for projection in ((), ("unknown",), "parity", ("parity", "parity")):
         with pytest.raises(FiniteGroundRefused):
             document.observe(projection)
+
+
+def test_finite_observer_enforces_the_declared_resource_budget():
+    from structural_vision.contracts import ResourceVector
+
+    document = FiniteGroundDocument.from_data_ground(
+        DataGround.from_bytes(finite_document())
+    )
+    with pytest.raises(FiniteGroundRefused, match="byte-read budget"):
+        document.observe(("parity",), budget=ResourceVector(bytes_read=1))
+
+
+def test_finite_ground_declarations_are_immutable_after_admission():
+    document = FiniteGroundDocument.from_data_ground(
+        DataGround.from_bytes(finite_document())
+    )
+    with pytest.raises(TypeError):
+        document.transitions["s0"]["stay"] = "t"
+    with pytest.raises(TypeError):
+        document.outputs["s0"]["parity"] = 1
+
+    result = document.observe(("parity",))
+    with pytest.raises(TypeError):
+        result.quotient_payload["state_count"] = 99
+    assert result.state_count == 2
