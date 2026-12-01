@@ -646,12 +646,22 @@ def _validate_mailcpu_registry(
     if set(journal_admissions) != set(admitted_ids):
         raise LegacyMigrationError("MailCPU admission journal and registry snapshot differ")
 
-    for memory_id, proposal_id in active.items():
-        if type(memory_id) is not str or not memory_id.strip():
-            raise LegacyMigrationError("MailCPU active memory ID must be non-empty text")
-        _require_digest(proposal_id, f"active proposal for {memory_id}")
-        if proposal_id not in admitted_ids or proposal_memory_ids.get(proposal_id) != memory_id:
-            raise LegacyMigrationError("MailCPU active head does not reference an admitted version of its memory")
+    admitted_by_memory: dict[str, list[tuple[int, str]]] = {}
+    for proposal_id in admitted_ids:
+        proposal = next(item for item in raw_proposals if item["proposal_id"] == proposal_id)
+        revision = proposal["spec"].get("revision")
+        if type(revision) is not int or revision < 1:
+            raise LegacyMigrationError("MailCPU admitted proposal has an invalid revision")
+        admitted_by_memory.setdefault(proposal_memory_ids[proposal_id], []).append((revision, proposal_id))
+    for memory_id, versions in admitted_by_memory.items():
+        revisions = sorted(revision for revision, _ in versions)
+        if revisions != list(range(1, len(revisions) + 1)):
+            raise LegacyMigrationError(f"MailCPU memory {memory_id!r} has a non-contiguous admitted revision history")
+        latest_id = max(versions)[1]
+        if active.get(memory_id) != latest_id:
+            raise LegacyMigrationError(f"MailCPU active head for {memory_id!r} is not its latest admitted revision")
+    if set(active) != set(admitted_by_memory):
+        raise LegacyMigrationError("MailCPU active heads do not correspond to admitted memories")
 
     for index, receipt in enumerate(read_cache):
         if not isinstance(receipt, dict):
@@ -727,7 +737,7 @@ def _validate_mailcpu_page_backing(payload: Any) -> tuple[dict[str, dict[str, An
             data = bytes.fromhex(encoded)
         except ValueError as exc:
             raise LegacyMigrationError(f"MailCPU local page {digest} is not valid hexadecimal") from exc
-        if not data or len(data) > 65536 or data.hex() != encoded:
+        if not data or data.hex() != encoded:
             raise LegacyMigrationError(f"MailCPU local page {digest} has invalid size or non-canonical hex")
         if hashlib.sha256(data).hexdigest() != digest:
             raise LegacyMigrationError(f"MailCPU local page content digest mismatch: {digest}")
