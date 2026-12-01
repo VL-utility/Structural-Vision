@@ -94,7 +94,7 @@ def build_fixture():
         values={
             "x": NeuralValueSpec("x", "F16", (2,), "input"),
             "W": NeuralValueSpec(
-                "W", "BF16", (2, 2), "parameter",
+                "W", "F16", (2, 2), "parameter",
                 tensor_descriptor_digest=weight_descriptor.digest,
             ),
             "b": NeuralValueSpec(
