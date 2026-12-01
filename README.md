@@ -142,6 +142,8 @@ Structural Vision now admits bounded byte windows as source-linked DataGround ob
 
 A finite deterministic Ground can be described in JSON and reduced for a requested observer projection. The exact quotient includes shortest distinguishing witnesses, a replay-verified result, a typed ObserverIntention, and a content-addressed ObservationReceipt.
 
+The formal kernel combines the representation and observer results from VL-Math with future-equivalence, action-sufficiency, fiber-factorization, and Ground-transformation theorems from VL-Buildout. Build it with `cd formal && lake build`; see [formal kernel](formal/README.md).
+
 See [DataGround and exact finite observers](docs/data-ground.md) and run:
 
 ```bash
