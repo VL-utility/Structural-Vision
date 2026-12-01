@@ -18,11 +18,10 @@ from structural_vision import (
     PersistentStructuralMemory,
     SafetensorsHeader,
 )
+from structural_vision.integrations import QwenCausalHeadSetAdapter, QwenCausalStateAdapter
 from structural_vision.integrations.vli_qwen import (
     QWEN_CAUSAL_CHECKPOINT_SCHEMA,
     QWEN_CAUSAL_HEAD_SCHEMA,
-    QwenCausalHeadSetAdapter,
-    QwenCausalStateAdapter,
     QwenStateAdapterRefused,
     _native_digest,
     _native_state_digest,
