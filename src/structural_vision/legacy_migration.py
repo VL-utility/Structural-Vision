@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+import json
 import struct
 from pathlib import Path
 from typing import Any, Mapping
