@@ -144,7 +144,12 @@ def _unpack_f64(restored: RestoredModelState, name: str, *, expected_width: int,
     ]
 
 
-def _validate_trained_ground(trained_ground: Mapping[str, Any], model_ground: ModelGroundSpec) -> dict[str, Any]:
+def _validate_trained_ground(
+    trained_ground: Mapping[str, Any],
+    *,
+    model_id: str,
+    revision: str,
+) -> dict[str, Any]:
     if not isinstance(trained_ground, Mapping):
         raise ContractError("trained_ground must be the native VL-I Ground mapping")
     ground = dict(trained_ground)
@@ -164,8 +169,8 @@ def _validate_trained_ground(trained_ground: Mapping[str, Any], model_ground: Mo
             raise QwenStateAdapterRefused(f"native Qwen Ground {name} is not a SHA-256 digest")
     if (
         ground["route"] != "qwen-27b"
-        or ground["model"] != model_ground.model_id
-        or ground["revision"] != model_ground.revision
+        or ground["model"] != model_id
+        or ground["revision"] != revision
     ):
         raise QwenStateAdapterRefused("native Qwen Ground differs from the Structural Vision ModelGround")
     return ground
@@ -237,7 +242,9 @@ class QwenCausalStateAdapter:
             raise ContractError("page_store must be a ContentAddressedPageStore")
         if not hasattr(native_head, "checkpoint") or not callable(native_head.checkpoint):
             raise ContractError("native_head must expose checkpoint()")
-        ground = _validate_trained_ground(trained_ground, model_ground)
+        ground = _validate_trained_ground(
+            trained_ground, model_id=model_ground.model_id, revision=model_ground.revision
+        )
         native_head_ground = getattr(native_head, "g", None)
         if not isinstance(native_head_ground, Mapping) or any(
             native_head_ground.get(key) != ground[key]
@@ -431,7 +438,27 @@ class QwenCausalStateAdapter:
         }
         if set(cursor) != required_cursor or cursor["runtime_family"] != QWEN_CURSOR_FAMILY:
             raise QwenStateAdapterRefused("snapshot runtime cursor is not a Qwen causal-head cursor")
-        ground = _validate_trained_ground(trained_ground, _GroundIdentityShim(snapshot))
+        for field in (
+            "native_checkpoint_digest", "native_ground_digest", "index_sha256",
+            "index_ground_digest", "genesis", "chain",
+        ):
+            value = cursor[field]
+            if (
+                type(value) is not str or len(value) != 64
+                or any(character not in "0123456789abcdef" for character in value)
+            ):
+                raise QwenStateAdapterRefused(f"native cursor field {field} is not a SHA-256 digest")
+        if (
+            type(cursor["head_id"]) is not int or not 0 <= cursor["head_id"] < 48
+            or type(cursor["native_position"]) is not int
+            or not 0 <= cursor["native_position"] <= QWEN_MAX_STEPS
+            or type(cursor["history_present"]) is not bool
+            or type(cursor["recurrent_state_present"]) is not bool
+        ):
+            raise QwenStateAdapterRefused("native Qwen cursor position or presence flags are invalid")
+        ground = _validate_trained_ground(
+            trained_ground, model_id=snapshot.model_id, revision=snapshot.model_revision
+        )
         if (
             cursor["native_checkpoint_schema"] != QWEN_CAUSAL_CHECKPOINT_SCHEMA
             or cursor["native_ground_digest"] != ground["ground_digest"]
