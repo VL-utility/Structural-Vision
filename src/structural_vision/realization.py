@@ -160,6 +160,15 @@ class Realizer(Protocol):
     def verify(self, request: RealizationRequest, response: RealizationResponse) -> bool:
         ...
 
+    def checkpoint(self) -> Mapping[str, Any]:
+        ...
+
+    def validate_checkpoint(self, snapshot: Mapping[str, Any]) -> bool:
+        ...
+
+    def restore(self, snapshot: Mapping[str, Any]) -> None:
+        ...
+
 
 @dataclass(frozen=True, slots=True)
 class RealizerCandidate:
@@ -242,6 +251,55 @@ class RealizerRegistry:
                 if other.spec.digest != candidate.spec.digest
             )
         )
+
+    def checkpoint(self) -> dict[str, Any]:
+        """Collect canonical checkpoint records from every registered realizer."""
+        snapshots: dict[str, Any] = {}
+        for digest, realizer in sorted(self._realizers.items()):
+            snapshot = realizer.checkpoint()
+            if not isinstance(snapshot, Mapping):
+                raise ContractError("realizer checkpoint must be a mapping")
+            snapshots[digest] = dict(snapshot)
+        body = {
+            "schema": "structural-vision.realizer-registry-checkpoint.v1",
+            "realizers": snapshots,
+        }
+        return {
+            **body,
+            "checkpoint_digest": canonical_digest(
+                "structural-vision.realizer-registry-checkpoint.v1", body
+            ),
+        }
+
+    def restore(self, checkpoint: Mapping[str, Any]) -> None:
+        """Validate the whole registry checkpoint before delegating backend restoration."""
+        expected_fields = {"schema", "realizers", "checkpoint_digest"}
+        if not isinstance(checkpoint, Mapping) or set(checkpoint) != expected_fields:
+            raise RealizationError("realizer registry checkpoint fields are invalid")
+        body = {
+            "schema": checkpoint["schema"],
+            "realizers": checkpoint["realizers"],
+        }
+        expected_digest = canonical_digest(
+            "structural-vision.realizer-registry-checkpoint.v1", body
+        )
+        if (
+            checkpoint["schema"] != "structural-vision.realizer-registry-checkpoint.v1"
+            or checkpoint["checkpoint_digest"] != expected_digest
+        ):
+            raise RealizationError("realizer registry checkpoint digest mismatch")
+        snapshots = checkpoint["realizers"]
+        if not isinstance(snapshots, Mapping):
+            raise RealizationError("realizer registry snapshots must be a mapping")
+        if set(snapshots) != set(self._realizers):
+            raise RealizationError("realizer registry identities differ from checkpoint")
+
+        for digest, realizer in sorted(self._realizers.items()):
+            snapshot = snapshots[digest]
+            if not isinstance(snapshot, Mapping) or realizer.validate_checkpoint(snapshot) is not True:
+                raise RealizationError(f"realizer {realizer.spec.realizer_id!r} rejected its checkpoint")
+        for digest, realizer in sorted(self._realizers.items()):
+            realizer.restore(snapshots[digest])
 
     def select(
         self,
@@ -432,3 +490,22 @@ class PythonFiniteObserverRealizer:
             and replay.receipt.witnesses == response.receipt.witnesses
             and response.receipt.verify()
         )
+
+    def checkpoint(self) -> Mapping[str, Any]:
+        return {
+            "schema": "structural-vision.python-finite-observer-checkpoint.v1",
+            "realizer_digest": self.spec.digest,
+            "state": "stateless",
+        }
+
+    def validate_checkpoint(self, snapshot: Mapping[str, Any]) -> bool:
+        return (
+            set(snapshot) == {"schema", "realizer_digest", "state"}
+            and snapshot.get("schema") == "structural-vision.python-finite-observer-checkpoint.v1"
+            and snapshot.get("realizer_digest") == self.spec.digest
+            and snapshot.get("state") == "stateless"
+        )
+
+    def restore(self, snapshot: Mapping[str, Any]) -> None:
+        if not self.validate_checkpoint(snapshot):
+            raise RealizationError("Python finite observer checkpoint identity mismatch")
