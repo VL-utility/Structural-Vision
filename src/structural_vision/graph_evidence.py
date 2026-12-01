@@ -762,17 +762,20 @@ class GraphLiftVerifier:
             )
             if expected.to_dict() != receipt.to_dict():
                 raise GraphEvidenceRefused("graph-lift receipt differs from independently reconstructed evidence")
+            verification_body = {
+                "schema": "structural-vision.graph-lift-verification-event.v1",
+                "verifier_spec": dict(self.spec),
+                "verifier_digest": self.digest,
+                "graph_digest": graph.digest,
+                "receipt_digest": receipt.digest,
+                "tensor_stream_digests": sorted(
+                    stream.digest for stream in stream_by_descriptor.values()
+                ),
+                "result": "PASS",
+            }
             self.last_verification_digest = canonical_digest(
-                "structural-vision.graph-lift-verification-event.v1",
-                {
-                    "verifier_digest": self.digest,
-                    "graph_digest": graph.digest,
-                    "receipt_digest": receipt.digest,
-                    "tensor_stream_digests": sorted(
-                        stream.digest for stream in stream_by_descriptor.values()
-                    ),
-                    "result": "PASS",
-                },
+                "structural-vision.graph-lift-verification-record.v1",
+                verification_body,
             )
             return True
         except (GraphEvidenceRefused, TensorStreamRefused, KeyError, TypeError, ValueError) as exc:
