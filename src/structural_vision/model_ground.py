@@ -259,8 +259,8 @@ class SafetensorsHeader:
         )
         if self.header_digest != expected:
             raise ModelGroundRefused("Safetensors header identity digest mismatch")
-        object.__setattr__(self, "metadata", dict(sorted(metadata.items())))
-        object.__setattr__(self, "tensors", dict(sorted(tensors.items())))
+        object.__setattr__(self, "metadata", freeze_mapping(dict(sorted(metadata.items())), "metadata"))
+        object.__setattr__(self, "tensors", freeze_mapping(dict(sorted(tensors.items())), "tensors"))
 
     @classmethod
     def from_prefix(
