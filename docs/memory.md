@@ -112,6 +112,38 @@ The source memory and page-store roots must remain offline/immutable during the
 import. The legacy `memory_stats.json` counters are operational telemetry and
 are intentionally not migrated as semantic memory.
 
+
+## E-CPU checkpoint and page-backing migration
+
+`migrate_mailcpu_checkpoint_v1(checkpoint_path, target)` reads E-CPU's
+`mailcpu-checkpoint-v1` envelope. It reproduces the predecessor checkpoint
+state hash using its exact sorted/compact JSON profile, then verifies every
+`EventJournal` record using
+`SHA256(bytes(previous_digest) || canonical_event_bytes)`. The archived
+`mailcpu.structural-memory-registry.v1` snapshot is checked against the
+journal anchor and proposal/admission event identities.
+
+When the VM carries a `structural_memory_page_backing` v1 descriptor, the
+reader validates its exact page-reference fields and local-page identities.
+Local pages are copied into the current content-addressed store with explicit
+old-digest to new-`BlobRef` mappings. Revision-pinned structural page
+references are retained exactly as descriptors, not activated as executable
+providers.
+
+The complete predecessor checkpoint state, registry snapshot, journal and
+page-backing descriptor are retained as content-addressed archival objects.
+The report binds the checkpoint digest, raw checkpoint hash, journal head,
+record counts and page totals.
+
+**Activation boundary:** this importer does not call E-CPU's runtime
+`HeadlessOS.from_snapshot` or `StructuralMemoryRegistry.from_snapshot`.
+It does not transfer host callbacks, admission policies, generator
+implementations, or witness-verification authority. It confirms envelope
+integrity, journal-chain integrity, registry/journal identity consistency, and
+page descriptor integrity; it does not independently re-prove the old law
+certificates. Re-activation requires a separate current-contract verifier and
+an explicit host authority decision.
+
 ## Measured operation receipts
 
 Use `memory.measure(operation)` to measure one high-level operation without
