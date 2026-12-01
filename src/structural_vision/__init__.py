@@ -66,6 +66,12 @@ from .model_ground import (
     SafetensorsHeader,
     TensorDescriptor,
 )
+from .neural_graph import (
+    NeuralGraphRefused,
+    NeuralGraphSpec,
+    NeuralOperatorNode,
+    NeuralValueSpec,
+)
 from .models import Observation, ObservationUnit, Provenance, Relationship
 from .quotient import (
     FiniteObservationSystem,
@@ -106,6 +112,10 @@ __all__ = [
     "ModelFileRef",
     "ModelGroundRefused",
     "ModelGroundSpec",
+    "NeuralGraphRefused",
+    "NeuralGraphSpec",
+    "NeuralOperatorNode",
+    "NeuralValueSpec",
     "SafetensorsHeader",
     "TensorDescriptor",
     "PersistentStructuralMemory",
