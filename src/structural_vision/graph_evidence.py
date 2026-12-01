@@ -681,8 +681,29 @@ def _independent_range_receipt(
 class GraphLiftVerifier:
     """Independent structural verifier for graph-to-model and graph-to-source range linkage."""
 
+    VERIFIER_ID = "structural-vision.graph-lift-independent-verifier"
+    REVISION = "1"
+
     def __init__(self) -> None:
         self.last_failure: str | None = None
+        self.last_verification_digest: str | None = None
+
+    @property
+    def spec(self) -> Mapping[str, str]:
+        return {
+            "schema": "structural-vision.graph-lift-verifier-spec.v1",
+            "verifier_id": self.VERIFIER_ID,
+            "revision": self.REVISION,
+            "method": "independent-source-window-reconstruction",
+            "scope": GRAPH_LIFT_SCOPE,
+        }
+
+    @property
+    def digest(self) -> str:
+        return canonical_digest(
+            "structural-vision.graph-lift-verifier-spec.v1",
+            dict(self.spec),
+        )
 
     def verify(
         self,
@@ -691,6 +712,7 @@ class GraphLiftVerifier:
         receipt: GraphLiftReceipt,
     ) -> bool:
         self.last_failure = None
+        self.last_verification_digest = None
         try:
             if not isinstance(graph, NeuralGraphSpec) or not isinstance(receipt, GraphLiftReceipt):
                 raise GraphEvidenceRefused("verifier requires a NeuralGraphSpec and GraphLiftReceipt")
@@ -740,6 +762,18 @@ class GraphLiftVerifier:
             )
             if expected.to_dict() != receipt.to_dict():
                 raise GraphEvidenceRefused("graph-lift receipt differs from independently reconstructed evidence")
+            self.last_verification_digest = canonical_digest(
+                "structural-vision.graph-lift-verification-event.v1",
+                {
+                    "verifier_digest": self.digest,
+                    "graph_digest": graph.digest,
+                    "receipt_digest": receipt.digest,
+                    "tensor_stream_digests": sorted(
+                        stream.digest for stream in stream_by_descriptor.values()
+                    ),
+                    "result": "PASS",
+                },
+            )
             return True
         except (GraphEvidenceRefused, TensorStreamRefused, KeyError, TypeError, ValueError) as exc:
             self.last_failure = str(exc)
