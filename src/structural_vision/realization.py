@@ -48,6 +48,53 @@ class RealizerVerificationError(RealizationError):
 
 
 @dataclass(frozen=True, slots=True)
+class VerifierSpec:
+    """Identity of a verifier bound to one exact realizer implementation."""
+
+    verifier_id: str
+    revision: str
+    realizer_digest: str
+    capabilities: tuple[str, ...]
+
+    SCHEMA = "structural-vision.verifier-spec.v1"
+
+    def __post_init__(self) -> None:
+        for value, name in (
+            (self.verifier_id, "verifier_id"),
+            (self.revision, "revision"),
+        ):
+            if type(value) is not str or not value.strip():
+                raise ContractError(f"{name} must be a non-empty string")
+        if (
+            type(self.realizer_digest) is not str
+            or len(self.realizer_digest) != 64
+            or any(character not in "0123456789abcdef" for character in self.realizer_digest)
+        ):
+            raise ContractError("realizer_digest must be a lowercase SHA-256 digest")
+        capabilities = tuple(self.capabilities)
+        if (
+            not capabilities
+            or any(type(item) is not str or not item.strip() for item in capabilities)
+            or len(capabilities) != len(set(capabilities))
+        ):
+            raise ContractError("verifier capabilities must be unique non-empty labels")
+        object.__setattr__(self, "capabilities", capabilities)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "schema": self.SCHEMA,
+            "verifier_id": self.verifier_id,
+            "revision": self.revision,
+            "realizer_digest": self.realizer_digest,
+            "capabilities": list(self.capabilities),
+        }
+
+    @property
+    def digest(self) -> str:
+        return canonical_digest(self.SCHEMA, self.to_dict())
+
+
+@dataclass(frozen=True, slots=True)
 class RealizationRequest:
     """A source-bound request for one operation under one observer intention."""
 
@@ -157,6 +204,27 @@ class Realizer(Protocol):
     def execute(self, request: RealizationRequest) -> RealizationResponse:
         ...
 
+    def checkpoint(self) -> Mapping[str, Any]:
+        ...
+
+    def validate_checkpoint(self, snapshot: Mapping[str, Any]) -> bool:
+        ...
+
+    def restore(self, snapshot: Mapping[str, Any]) -> None:
+        ...
+
+
+@runtime_checkable
+class RealizerVerifier(Protocol):
+    """Verification authority registered separately from the executing realizer."""
+
+    @property
+    def spec(self) -> VerifierSpec:
+        ...
+
+    def supports(self, realizer: RealizerSpec, request: RealizationRequest) -> bool:
+        ...
+
     def verify(self, request: RealizationRequest, response: RealizationResponse) -> bool:
         ...
 
@@ -195,6 +263,7 @@ class RealizationReport:
 
     selection: RealizerSelection
     response: RealizationResponse
+    verifier: VerifierSpec
     verification_latency_ns: int
 
     def __post_init__(self) -> None:
@@ -204,6 +273,8 @@ class RealizationReport:
             raise ContractError("response request identity differs from selected request")
         if self.response.realizer.digest != self.selection.selected.spec.digest:
             raise ContractError("response realizer differs from selected backend")
+        if self.verifier.realizer_digest != self.response.realizer.digest:
+            raise ContractError("verifier is not bound to the selected realizer")
         if not self.response.verify():
             raise ContractError("response integrity verification failed")
         total_latency = (
