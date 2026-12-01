@@ -104,7 +104,8 @@ Converge E-CPU Structural Memory and The Virtual Layer's persistent storage mech
 - [x] Add append-only event journaling, atomic checkpoints, immutable revisions, and explicit parent links.
 - [x] Add compare-and-swap revision updates and stale-head protection.
 - [x] Add deterministic restore and full journal replay across process restart.
-- [ ] Add migration readers for predecessor Structural Memory and page-store formats.
+- [x] Import The Virtual Layer's `vl.store` PersistentStructuralMemory JSONL v1 and DiskPageSpace M1 `.vlpage` format into current CAS with explicit old-to-new page identity mapping.
+- [x] Archive E-CPU's `mailcpu-checkpoint-v1`, `mailcpu.structural-memory-registry.v1`, hash-chained EventJournal, and `structural_memory_page_backing` v1 descriptors; preserve journal anchors and pinned references without implicit host-policy admission.
 - [x] Make deterministic cache admission depend on source, representation, Ground, intention, realizer, operation contract, and evidence scope.
 
 **Acceptance tests**
@@ -118,7 +119,7 @@ Converge E-CPU Structural Memory and The Virtual Layer's persistent storage mech
 - [x] Cached result reused only under an identical source, representation, intention, Ground, realizer, operation contract, and evidence scope.
 - [x] Add measured, digest-bound operation receipts for application-visible page/object/journal/checkpoint bytes and I/O operations, journal replay, object/checkpoint verification, and recovery work. Physical device-sector I/O and memory high-water allocation remain outside this accounting boundary.
 
-**Implementation:** `storage.py`, `memory.py`, `cache.py`, `tests/test_memory.py`, and `tests/test_memory_crash_recovery.py`. The crash-boundary validation is documented in [Durable structural memory](../memory.md).
+**Implementation:** `storage.py`, `memory.py`, `legacy_migration.py`, `cache.py`, `tests/test_memory.py`, `tests/test_memory_crash_recovery.py`, and `tests/test_legacy_memory_migration.py`. Crash recovery, operation receipts, and both predecessor import families are documented in [Durable structural memory](../memory.md).
 
 ## M5 — Realization and execution backends
 

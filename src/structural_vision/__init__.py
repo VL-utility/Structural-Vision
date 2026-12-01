@@ -1,5 +1,12 @@
 """Structural Vision: inspect data as structure, not merely as rendered media."""
 
+from .legacy_migration import (
+    LegacyMigrationError,
+    LegacyMigrationReport,
+    MailCPUCheckpointMigrationReport,
+    migrate_mailcpu_checkpoint_v1,
+    migrate_vl_store_v1,
+)
 from .cache import (
     CacheIdentity,
     admit_cached_receipt,
@@ -189,6 +196,11 @@ __all__ = [
     "InspectionResult",
     "JSONAdapter",
     "LatencyBreakdown",
+    "LegacyMigrationError",
+    "LegacyMigrationReport",
+    "MailCPUCheckpointMigrationReport",
+    "migrate_mailcpu_checkpoint_v1",
+    "migrate_vl_store_v1",
     "LensSpec",
     "LensView",
     "Observation",
