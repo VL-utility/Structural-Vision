@@ -58,8 +58,11 @@ from .finite_observer import (
     FiniteObserverResult,
 )
 from .model_ground import (
+    DTYPE_BITS,
     DTYPE_WIDTHS,
+    MAX_FILE_SIZE,
     MAX_HEADER_BYTES,
+    MAX_TENSOR_RANK,
     ModelFileRef,
     ModelGroundRefused,
     ModelGroundSpec,
@@ -107,8 +110,11 @@ __all__ = [
     "MemoryErrorBase",
     "MemoryIntegrityError",
     "MemoryRevision",
+    "DTYPE_BITS",
     "DTYPE_WIDTHS",
+    "MAX_FILE_SIZE",
     "MAX_HEADER_BYTES",
+    "MAX_TENSOR_RANK",
     "ModelFileRef",
     "ModelGroundRefused",
     "ModelGroundSpec",
@@ -181,4 +187,4 @@ __all__ = [
     "observe_payload",
 ]
 
-__version__ = "0.0.5"
+__version__ = "0.0.7"
