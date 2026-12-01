@@ -173,7 +173,12 @@ Use VL-I as the model-domain research source and VL-64/E-CPU/The Virtual Layer a
 
 ### M6-C — Numerical and causal realization
 
-- [ ] Add qualified numerical model realizers with independent reference comparisons.
+- [x] Add complete tensor streams from bounded observed windows with exact coordinate coverage, gap/overlap rejection, bounded range reads, and digest identities.
+- [x] Add a narrow F32 linear candidate realizer with explicit little-endian, row-major, finite-value, and shape semantics.
+- [x] Add a separate exact-rational verifier that reconstructs binary32 operands as dyadic rationals and performs round-to-nearest-even conversion independently.
+- [x] Bind observed parameter stream digests into the ObserverIntention so parameter-window substitution changes request identity.
+- [ ] Add tiled large-tensor operators with specified accumulation/reduction order and bounded streaming execution.
+- [ ] Add qualified numerical model realizers for additional dtypes and operators, with independent reference comparisons.
 - [ ] Add causal-state, KV, and recurrent-state page identities and checkpoint memory.
 - [ ] Add trained-result memory scoped by model, source bytes, input, intention, precision, and output contract.
 - [ ] Add observer-relative neural future quotients with finite action alphabets and declared horizon.
@@ -182,7 +187,9 @@ Use VL-I as the model-domain research source and VL-64/E-CPU/The Virtual Layer a
 
 **M6-A implementation:** `model_ground.py`, `memory.py`, `tests/test_model_ground.py`, `docs/model-grounds.md`, and `examples/model_ground.py`.
 
-**M6-B implementation:** `neural_graph.py`, `tests/test_neural_graph.py`, `docs/neural-graphs.md`, and `examples/neural_graph.py`. Numerical operator execution and architecture-family schemas remain M6-C.
+**M6-B implementation:** `neural_graph.py`, `tests/test_neural_graph.py`, `docs/neural-graphs.md`, and `examples/neural_graph.py`.
+
+**M6-C initial implementation:** `tensor_stream.py`, `f32_linear.py`, `tests/test_tensor_stream.py`, `tests/test_f32_linear.py`, `docs/tensor-streams.md`, `docs/f32-linear.md`, and `examples/f32_linear.py`. The first F32 realizer is deliberately bounded to one vector projection and is not a general neural runtime; architecture-family schemas and larger operators remain open.
 
 ## M7 — Unified workbench and release discipline
 
