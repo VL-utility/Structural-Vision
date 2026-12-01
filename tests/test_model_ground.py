@@ -83,7 +83,7 @@ def test_tensor_range_ground_binds_exact_verified_range():
     assert observed.source.scope is SourceScope.OBSERVED_RANGE
     assert observed.source.locator["byte_start"] == descriptor.absolute_start
     assert observed.source.locator["byte_end"] == descriptor.absolute_end
-    assert observed.source.locator["model_file_digest"] == parsed.model_file.digest
+    assert observed.source.locator["model_file_ref_digest"] == parsed.model_file.digest
     assert observed.source.locator["byte_end"] - observed.source.locator["byte_start"] == len(tensor_bytes)
     assert observed.data == tensor_bytes
 
@@ -246,7 +246,7 @@ def test_model_ground_and_tensor_window_persist_with_source_identity(tmp_path):
     tensor_record = restored.get("models/example/tensors/embedding/range-0")
     assert restored.load_blob(blob) == tensor_data
     assert tensor_record["source_ref"]["content_digest"] == observed.source.content_digest
-    assert tensor_record["tensor_descriptor"]["model_file_digest"] == parsed.model_file.digest
+    assert tensor_record["tensor_descriptor"]["model_file_ref_digest"] == parsed.model_file.digest
 
 
 def test_model_ground_memory_rejects_wrong_record_kind(tmp_path):
