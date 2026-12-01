@@ -76,6 +76,7 @@ class ArchitectureNodeRequirement:
     minimum_matches: int = 1
     distinct_attribute: str | None = None
     minimum_distinct_values: int = 0
+    allowed_distinct_attribute_values: tuple[str, ...] = ()
     require_graph_input_edge: bool = False
     graph_input_attribute: str | None = None
     minimum_distinct_graph_inputs: int = 0
@@ -101,6 +102,17 @@ class ArchitectureNodeRequirement:
             raise ArchitectureFamilyRefused(
                 "minimum_distinct_values requires a distinct_attribute"
             )
+        allowed_values = _unique_text(
+            self.allowed_distinct_attribute_values,
+            "allowed_distinct_attribute_values",
+        )
+        if allowed_values and self.distinct_attribute is None:
+            raise ArchitectureFamilyRefused(
+                "allowed_distinct_attribute_values requires a distinct_attribute"
+            )
+        if any(value != value.strip().lower() for value in allowed_values):
+            raise ArchitectureFamilyRefused("allowed distinct attribute values must be lowercase")
+        object.__setattr__(self, "allowed_distinct_attribute_values", allowed_values)
         if type(self.require_graph_input_edge) is not bool:
             raise ArchitectureFamilyRefused("require_graph_input_edge must be boolean")
         if self.graph_input_attribute is not None:
@@ -123,6 +135,7 @@ class ArchitectureNodeRequirement:
             "minimum_matches": self.minimum_matches,
             "distinct_attribute": self.distinct_attribute,
             "minimum_distinct_values": self.minimum_distinct_values,
+            "allowed_distinct_attribute_values": list(self.allowed_distinct_attribute_values),
             "require_graph_input_edge": self.require_graph_input_edge,
             "graph_input_attribute": self.graph_input_attribute,
             "minimum_distinct_graph_inputs": self.minimum_distinct_graph_inputs,
@@ -409,6 +422,44 @@ class ArchitectureFamilyClassification:
     def digest(self) -> str:
         return self.classification_digest
 
+    @classmethod
+    def from_dict(
+        cls, payload: Mapping[str, Any]
+    ) -> "ArchitectureFamilyClassification":
+        expected = {
+            "schema", "model_ground_digest", "graph_digest",
+            "assessments", "status", "selected_family_id",
+            "classification_digest",
+        }
+        if not isinstance(payload, Mapping) or set(payload) != expected:
+            raise ArchitectureFamilyRefused("architecture classification fields are invalid")
+        if payload["schema"] != cls.SCHEMA:
+            raise ArchitectureFamilyRefused("unsupported architecture classification schema")
+        try:
+            assessments = tuple(
+                ArchitectureFamilyAssessment.from_dict(item)
+                for item in payload["assessments"]
+            )
+            classification = cls(
+                model_ground_digest=payload["model_ground_digest"],
+                graph_digest=payload["graph_digest"],
+                assessments=assessments,
+                status=payload["status"],
+                selected_family_id=payload["selected_family_id"],
+                classification_digest=payload["classification_digest"],
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            if isinstance(exc, ArchitectureFamilyRefused):
+                raise
+            raise ArchitectureFamilyRefused(
+                "architecture classification could not be reconstructed"
+            ) from exc
+        if classification.to_dict() != dict(payload):
+            raise ArchitectureFamilyRefused(
+                "architecture classification is not canonically normalized"
+            )
+        return classification
+
 
 def _graph_output_ancestor_nodes(graph: NeuralGraphSpec) -> frozenset[str]:
     """Return nodes that contribute transitively to one of the declared graph outputs."""
@@ -463,6 +514,11 @@ def _requirement_matches(
             attribute = node.attributes.get(requirement.distinct_attribute)
             if type(attribute) is not str or not attribute.strip():
                 continue
+            if (
+                requirement.allowed_distinct_attribute_values
+                and attribute not in requirement.allowed_distinct_attribute_values
+            ):
+                continue
             distinct_values.add(attribute)
         matched.append(node.node_id)
     if len(matched) < requirement.minimum_matches:
@@ -492,7 +548,14 @@ def _requirement_satisfied(
         distinct = {
             nodes[node_id].attributes.get(requirement.distinct_attribute)
             for node_id in node_ids
-            if type(nodes[node_id].attributes.get(requirement.distinct_attribute)) is str
+            if (
+                type(nodes[node_id].attributes.get(requirement.distinct_attribute)) is str
+                and (
+                    not requirement.allowed_distinct_attribute_values
+                    or nodes[node_id].attributes.get(requirement.distinct_attribute)
+                    in requirement.allowed_distinct_attribute_values
+                )
+            )
         }
         if len(distinct) < requirement.minimum_distinct_values:
             return False
@@ -759,6 +822,7 @@ def standard_architecture_family_contracts() -> tuple[ArchitectureFamilyContract
                     minimum_matches=2,
                     distinct_attribute="modality",
                     minimum_distinct_values=2,
+                    allowed_distinct_attribute_values=SUPPORTED_MODALITIES,
                     require_graph_input_edge=True,
                     graph_input_attribute="modality_input",
                     minimum_distinct_graph_inputs=2,
