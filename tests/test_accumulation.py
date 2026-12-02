@@ -107,11 +107,11 @@ def test_overflow_is_refused_and_not_converted_to_infinity():
 
 def test_accumulation_policy_rejects_contradictory_descriptions():
     with pytest.raises(ValueError, match="exact accumulator"):
-        AccumulationPolicy("bad.exact", None, "fused")
+        AccumulationPolicy(None, "fused")
     with pytest.raises(ValueError, match="floating accumulator"):
-        AccumulationPolicy("bad.float", IEEE_BINARY32, "exact")
+        AccumulationPolicy(IEEE_BINARY32, "exact")
     with pytest.raises(ValueError, match="provided-order"):
-        AccumulationPolicy("bad.order", IEEE_BINARY32, "fused", "unordered")
+        AccumulationPolicy(IEEE_BINARY32, "fused", "unordered")
 
 
 def test_accumulation_rejects_non_rational_or_malformed_terms():
@@ -128,3 +128,21 @@ def test_accumulation_rejects_non_rational_or_malformed_terms():
 def test_empty_exact_accumulation_returns_the_exact_bias():
     bias = Fraction(1, 7)
     assert accumulate_dot_products((), EXACT_DYADIC_ACCUMULATION, bias=bias) == bias
+
+
+def test_policy_ids_are_canonical_and_derived_from_the_declared_format_and_mode():
+    assert EXACT_DYADIC_ACCUMULATION.policy_id.endswith(
+        "exact-dyadic.input-order.v1"
+    )
+    assert BINARY32_FMA_ACCUMULATION.policy_id.endswith(
+        "binary32-fma.input-order.v1"
+    )
+    assert BINARY32_SEPARATE_ACCUMULATION.policy_id.endswith(
+        "binary32-separate.input-order.v1"
+    )
+    assert BINARY64_FMA_ACCUMULATION.policy_id.endswith(
+        "binary64-fma.input-order.v1"
+    )
+    assert BINARY64_SEPARATE_ACCUMULATION.policy_id.endswith(
+        "binary64-separate.input-order.v1"
+    )
