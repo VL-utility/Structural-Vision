@@ -1,6 +1,6 @@
 """Explicit, deterministic dot-product accumulation policies.
 
-These policies model exact dyadic accumulation, per-step binary32/binary64
+These policies model exact rational accumulation, per-step binary32/binary64
 fused multiply-add, and separate product/add rounding. They are reference
 semantics, not claims about any particular accelerator or framework kernel.
 """
@@ -62,7 +62,7 @@ class AccumulationPolicy:
     def policy_id(self) -> str:
         """Canonical versioned ID derived from the complete supported policy."""
         if self.accumulator_format is None:
-            return "structural-vision.accumulation.exact-dyadic.input-order.v1"
+            return "structural-vision.accumulation.exact-rational.input-order.v1"
         format_name = self.accumulator_format.name
         operation = "fma" if self.product_mode == "fused" else "separate"
         return (
@@ -71,7 +71,7 @@ class AccumulationPolicy:
         )
 
 
-EXACT_DYADIC_ACCUMULATION = AccumulationPolicy(
+EXACT_RATIONAL_ACCUMULATION = AccumulationPolicy(
     accumulator_format=None,
     product_mode="exact",
 )
@@ -161,6 +161,6 @@ __all__ = [
     "BINARY32_SEPARATE_ACCUMULATION",
     "BINARY64_FMA_ACCUMULATION",
     "BINARY64_SEPARATE_ACCUMULATION",
-    "EXACT_DYADIC_ACCUMULATION",
+    "EXACT_RATIONAL_ACCUMULATION",
     "accumulate_dot_products",
 ]
