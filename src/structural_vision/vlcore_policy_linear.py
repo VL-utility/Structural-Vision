@@ -17,10 +17,12 @@ from .contracts import (
     ObservationReceipt,
     RealizerSpec,
     ResourceVector,
+    canonical_digest,
 )
 from .data_ground import MAX_WINDOW
 from .policy_linear import (
     POLICY_LINEAR_OPERATION,
+    POLICY_LINEAR_OUTPUT_DOMAIN,
     PolicyLinearPlan,
     PolicyLinearRealizationError,
     PolicyLinearRealizer,
@@ -213,10 +215,8 @@ class VLCoreNativePolicyLinearRealizer(PolicyLinearRealizer):
 
         final_bytes = bytes(output_bytes)
         output_payload = _make_output_payload(self.plan, request, final_bytes)
-        from .contracts import canonical_digest
-
         output_digest = canonical_digest(
-            "structural-vision.policy-linear-output.v1", output_payload
+            POLICY_LINEAR_OUTPUT_DOMAIN, output_payload
         )
         resources = ResourceVector(
             latency_ns=elapsed,
@@ -260,7 +260,7 @@ class VLCoreNativePolicyLinearRealizer(PolicyLinearRealizer):
             request_digest=request.digest,
             realizer=self.spec,
             output_payload=output_payload,
-            output_digest_domain="structural-vision.policy-linear-output.v1",
+            output_digest_domain=POLICY_LINEAR_OUTPUT_DOMAIN,
             output_digest=output_digest,
             measured_resources=resources,
             receipt=receipt,
