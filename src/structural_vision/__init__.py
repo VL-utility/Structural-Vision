@@ -162,7 +162,7 @@ from .accumulation import (
     BINARY32_SEPARATE_ACCUMULATION,
     BINARY64_FMA_ACCUMULATION,
     BINARY64_SEPARATE_ACCUMULATION,
-    EXACT_DYADIC_ACCUMULATION,
+    EXACT_RATIONAL_ACCUMULATION,
     accumulate_dot_products,
 )
 from .f32_linear import (
@@ -236,7 +236,7 @@ __all__ = [
     "BINARY32_SEPARATE_ACCUMULATION",
     "BINARY64_FMA_ACCUMULATION",
     "BINARY64_SEPARATE_ACCUMULATION",
-    "EXACT_DYADIC_ACCUMULATION",
+    "EXACT_RATIONAL_ACCUMULATION",
     "accumulate_dot_products",
     "BFLOAT16",
     "BinaryFloatCodecRefused",
