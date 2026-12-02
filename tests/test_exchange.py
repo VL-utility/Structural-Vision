@@ -270,3 +270,20 @@ def test_shared_state_persists_and_restores_across_memory_restart(tmp_path) -> N
     reopened = PersistentStructuralMemory(root)
     assert SharedStructuralState.restore(reopened, key, revision=1) == first
     assert SharedStructuralState.restore(reopened, key) == second
+
+
+def test_repeat_submission_by_one_peer_is_not_reported_as_multi_peer_agreement() -> None:
+    source, *_ = fixture_contracts()
+    first = contribution("peer-a", {"nodes": ["a"], "edges": []})
+    repeated = contribution(
+        "peer-a",
+        {"nodes": ["a"], "edges": []},
+        status=EpistemicStatus.BOUNDED,
+    )
+    state = SharedStructuralState.empty(source).add(first).add(repeated)
+
+    comparison, = state.comparisons
+    assert comparison.relation == "repeat"
+    assert comparison.peer_ids == ("peer-a",)
+    assert len(comparison.representation_digests) == 1
+    assert len(comparison.realizer_digests) == 1
