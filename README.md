@@ -208,6 +208,21 @@ The integration includes protocol-level tests for single-head and grouped-head r
 
 See [VL-I Qwen state integration](docs/integrations/vli-qwen-state.md).
 
+## Agent interoperability
+
+Structural Vision can be connected to independent assistants, local models, and other MCP clients through an optional read-only Model Context Protocol server.
+
+Install the optional adapter and start a local stdio server:
+
+```bash
+python -m pip install -e ".[agents]"
+python -m structural_vision mcp
+```
+
+The peer interface exposes capability discovery and bounded structural inspection. It returns source-linked observation units, numeric features, relationships, deterministic latent projections, predictions, and attention targets. It does not open local paths, persist data, or execute realizers. See [Agent interoperability](docs/agent-interoperability.md) for client configuration, request semantics, limits, and the remote-transport security boundary.
+
+For image inspection, install `.[agents,image]`. The optional MCP SDK is not required by the core package.
+
 ## First observation
 
 Inspect a local file from the command line:

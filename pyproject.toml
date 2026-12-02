@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "structural-vision"
-version = "0.0.13"
+version = "0.0.14"
 description = "A structural observer for heterogeneous data, predictive Grounds, and verified navigation."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -13,6 +13,7 @@ dependencies = []
 
 [project.optional-dependencies]
 image = ["Pillow>=10.0"]
+agents = ["mcp>=2.0,<3"]
 dev = ["pytest>=8.0", "coverage[toml]>=7.4"]
 
 [project.scripts]

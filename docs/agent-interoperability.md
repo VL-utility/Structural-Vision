@@ -1,0 +1,118 @@
+# Agent interoperability
+
+Structural Vision exposes a read-only [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server so independent assistants, local models, and other MCP clients can discover and use its existing observation pipeline without importing the Python package directly.
+
+The initial peer interface is deliberately narrow. It accepts content supplied by the calling peer and returns a bounded, provenance-linked structural report. It does not open local paths, access the network, persist observations, or execute realizers.
+
+## Install
+
+Python 3.11 or newer is required.
+
+From a checkout:
+
+\`\`\`bash
+python -m pip install -e ".[agents]"
+\`\`\`
+
+Add the optional image dependency when image inspection is needed:
+
+\`\`\`bash
+python -m pip install -e ".[agents,image]"
+\`\`\`
+
+The MCP SDK remains an optional extra. Installing or importing Structural Vision's core package does not require it.
+
+## Connect a local MCP client
+
+The recommended transport is standard input/output (stdio):
+
+\`\`\`bash
+python -m structural_vision mcp
+\`\`\`
+
+A typical MCP client configuration is:
+
+\`\`\`json
+{
+  "mcpServers": {
+    "structural-vision": {
+      "command": "python",
+      "args": ["-m", "structural_vision", "mcp"]
+    }
+  }
+}
+\`\`\`
+
+Use the Python interpreter from the environment where the optional extra was installed. A client may instead invoke the installed console script:
+
+\`\`\`bash
+structural-vision mcp
+\`\`\`
+
+For a local HTTP client, Streamable HTTP is also available:
+
+\`\`\`bash
+python -m structural_vision mcp --transport streamable-http --host 127.0.0.1 --port 8000
+\`\`\`
+
+The endpoint is hosted on loopback. The initial bridge intentionally refuses non-loopback binding: it does not yet provide remote authentication. Do not expose it through a reverse proxy, tunnel, container port publication, or public interface as an unauthenticated service. A later remote deployment profile must add an explicit authentication and authorization layer before relaxing this boundary.
+
+## Discover the interface
+
+Peers should call \`sv_capabilities\` first, or read the resource:
+
+\`structural-vision://capabilities\`
+
+The manifest describes the versioned contract, package version, tools, modalities, size limits, and safety properties. Tool discovery and invocation use standard MCP mechanisms, so peers do not need a VL-specific client library.
+
+### Tool: \`sv_inspect_content\`
+
+The tool accepts:
+
+| Argument | Type | Default | Meaning |
+|---|---|---|---|
+| \`content\` | string | required | Caller-supplied text or encoded bytes |
+| \`encoding\` | \`utf-8\` or \`base64\` | \`utf-8\` | How to decode content |
+| \`modality\` | \`auto\`, \`bytes\`, \`text\`, \`html\`, \`table\`, \`json\`, \`image\` | \`auto\` | Explicit adapter or conservative format detection |
+| \`source\` | string | \`agent-input\` | Opaque provenance label, never treated as a path |
+| \`top_k\` | integer | 8 | Maximum attention targets, from 0 to 64 |
+| \`latent_dim\` | integer | 64 | Latent projection dimension, from 1 to 256 |
+
+The initial limits are 256 KiB of decoded input and 1,024 observation units per response. Requests that exceed the output-unit limit are refused rather than silently truncated. The image modality additionally requires the optional Pillow dependency.
+
+### Returned structure
+
+The result includes:
+
+- The existing inspection summary, predictions, residuals, and ranked attention targets.
+- A versioned \`structural_graph\` containing observation units, numeric features, positions, provenance locators, typed relationships, neighbor identifiers, and deterministic latent vectors.
+- A \`peer_contract\` marker identifying the interface version and confirming that raw source content was not returned.
+
+The latent vectors are outputs of the repository's deterministic feature-hash reference encoder. They are useful as reproducible structural coordinates, not as pretrained semantic embeddings. Prediction residuals and attention priorities are heuristic inspection signals; they are not calibrated probabilities or independent correctness proofs.
+
+The response deliberately does not include the raw source content. Peers retain ownership of the submitted source and can use provenance locators to relate returned units to their own copy.
+
+## Safety and trust boundary
+
+The first MCP surface is read-only:
+
+- It only processes content explicitly passed in a tool call.
+- A source label is provenance metadata and is never opened or resolved.
+- It does not read or write arbitrary host files.
+- It does not create durable memory revisions.
+- It does not invoke a realizer, perform external I/O, or trigger downstream effects.
+- It bounds input size, output unit count, attention targets, and latent dimension.
+
+This transport connection does not make a peer trusted. Returned observations remain claims produced by the selected adapter and observer. The existing SourceRef, Ground, ObserverIntention, RealizerSpec, ResourceVector, ObservationReceipt, and independent verifier contracts remain the stronger path for evidence-bearing operations. Receipt content integrity must not be confused with a cryptographic signature or execution authorization.
+
+## Interoperability roadmap
+
+The MCP bridge is an adapter over the canonical Structural Vision contracts, not a second domain model. The next surfaces should be added incrementally and tested against the same contracts:
+
+1. Read-only access to content-addressed Ground and receipt metadata, with explicit scope and redaction.
+2. Intention-scoped finite observer operations that return their existing receipts and distinguishing witnesses.
+3. Persistent memory operations behind separate, explicit capabilities, compare-and-swap revisions, and caller authority.
+4. Realizer discovery and execution only when a peer can provide a bounded intention and the registered independent verifier is available.
+5. Authenticated remote transport and policy controls before any network-reachable deployment.
+
+The goal is for agents implemented in different languages and hosted by different providers to exchange source identities, structural observations, intentions, resource costs, and verifiable evidence without requiring shared process memory or implementation internals.
