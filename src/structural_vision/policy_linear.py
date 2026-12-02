@@ -16,6 +16,10 @@ from typing import Any, Mapping
 from .accumulation import (
     AccumulationPolicy,
     AccumulationRefused,
+    BINARY32_FMA_ACCUMULATION,
+    BINARY32_SEPARATE_ACCUMULATION,
+    BINARY64_FMA_ACCUMULATION,
+    BINARY64_SEPARATE_ACCUMULATION,
     accumulate_dot_products,
     verify_accumulation_policy_binding,
 )
@@ -613,7 +617,33 @@ class PolicyLinearVerifier:
                 return False
             if metadata.get("accumulation_policy_id") != self.plan.policy.policy_id:
                 return False
-            if metadata.get("runtime_qualification") != "reference-only":
+            qualification = metadata.get("runtime_qualification")
+            if qualification == "reference-only":
+                if response.realizer.evidence_tier != "local":
+                    return False
+            elif qualification == "native-scalar-cpu-kernel":
+                expected_modes = {
+                    BINARY32_FMA_ACCUMULATION.policy_id: 0,
+                    BINARY32_SEPARATE_ACCUMULATION.policy_id: 1,
+                    BINARY64_FMA_ACCUMULATION.policy_id: 2,
+                    BINARY64_SEPARATE_ACCUMULATION.policy_id: 3,
+                }
+                library_digest = metadata.get("native_library_sha256")
+                expected_mode = expected_modes.get(self.plan.policy.policy_id)
+                if (
+                    response.realizer.evidence_tier != "native"
+                    or response.realizer.realizer_id
+                    != "the-virtual-layer.vl-core.policy-linear-f32-native"
+                    or type(library_digest) is not str
+                    or len(library_digest) != 64
+                    or any(ch not in "0123456789abcdef" for ch in library_digest)
+                    or metadata.get("native_symbol") != "vl_policy_linear_f32"
+                    or metadata.get("native_abi_version") != 1
+                    or metadata.get("native_mode") != expected_mode
+                    or not response.realizer.revision.endswith(library_digest[:16])
+                ):
+                    return False
+            else:
                 return False
             return response.receipt.verify()
         except (
