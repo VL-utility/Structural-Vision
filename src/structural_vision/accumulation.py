@@ -11,6 +11,10 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Iterable
 
+from .contracts import canonical_digest
+from .contracts.canonical import thaw_json
+from .neural_graph import NeuralOperatorNode
+
 from .binary_float import (
     IEEE_BINARY32,
     IEEE_BINARY64,
@@ -75,6 +79,109 @@ EXACT_RATIONAL_ACCUMULATION = AccumulationPolicy(
     accumulator_format=None,
     product_mode="exact",
 )
+
+ACCUMULATION_BINDING_SCHEMA = "structural-vision.neural-accumulation-binding.v1"
+
+_DECLARED_POLICIES = (
+    EXACT_RATIONAL_ACCUMULATION,
+    BINARY32_FMA_ACCUMULATION,
+    BINARY32_SEPARATE_ACCUMULATION,
+    BINARY64_FMA_ACCUMULATION,
+    BINARY64_SEPARATE_ACCUMULATION,
+)
+
+
+def bind_accumulation_policy(
+    node: NeuralOperatorNode,
+    policy: AccumulationPolicy,
+) -> NeuralOperatorNode:
+    """Return a new declared linear node whose identity binds one accumulation policy.
+
+    The original operator semantics ID is retained inside a digest-bound
+    accumulation_binding attribute. The outer semantics ID incorporates the
+    binding digest, so a policy change changes both node and enclosing graph
+    identity. This declares expected semantics; it does not qualify a runtime.
+    """
+    if not isinstance(node, NeuralOperatorNode):
+        raise TypeError("node must be a NeuralOperatorNode")
+    if not isinstance(policy, AccumulationPolicy):
+        raise TypeError("policy must be an AccumulationPolicy")
+    if node.operation != "linear" or node.semantics_status != "declared":
+        raise AccumulationRefused(
+            "accumulation policies can only bind to nodes with declared linear semantics"
+        )
+    if not any(policy == candidate for candidate in _DECLARED_POLICIES):
+        raise AccumulationRefused("accumulation policy is not in the declared policy catalog")
+
+    attributes = thaw_json(node.attributes)
+    if "accumulation_binding" in attributes:
+        raise AccumulationRefused("node already contains an accumulation policy binding")
+
+    core = {
+        "schema": ACCUMULATION_BINDING_SCHEMA,
+        "operator_semantics_id": node.semantics_id,
+        "policy_id": policy.policy_id,
+    }
+    digest = canonical_digest(ACCUMULATION_BINDING_SCHEMA, core)
+    attributes["accumulation_binding"] = {**core, "digest": digest}
+    semantics_id = f"{node.semantics_id}.accumulation.{digest}"
+    return NeuralOperatorNode(
+        node_id=node.node_id,
+        operation=node.operation,
+        semantics_id=semantics_id,
+        semantics_status=node.semantics_status,
+        inputs=node.inputs,
+        outputs=node.outputs,
+        attributes=attributes,
+        version=node.version,
+    )
+
+
+def verify_accumulation_policy_binding(node: NeuralOperatorNode) -> AccumulationPolicy:
+    """Validate a node's complete binding and return its declared policy."""
+    if not isinstance(node, NeuralOperatorNode):
+        raise TypeError("node must be a NeuralOperatorNode")
+    if node.operation != "linear" or node.semantics_status != "declared":
+        raise AccumulationRefused("bound node must have declared linear semantics")
+
+    attributes = thaw_json(node.attributes)
+    binding = attributes.get("accumulation_binding")
+    if not isinstance(binding, dict) or set(binding) != {
+        "schema",
+        "operator_semantics_id",
+        "policy_id",
+        "digest",
+    }:
+        raise AccumulationRefused("node has no well-formed accumulation policy binding")
+
+    core = {
+        "schema": binding["schema"],
+        "operator_semantics_id": binding["operator_semantics_id"],
+        "policy_id": binding["policy_id"],
+    }
+    if core["schema"] != ACCUMULATION_BINDING_SCHEMA:
+        raise AccumulationRefused("accumulation binding schema is unsupported")
+    if any(
+        type(core[key]) is not str or not core[key].strip()
+        for key in ("operator_semantics_id", "policy_id")
+    ):
+        raise AccumulationRefused("accumulation binding identifiers are malformed")
+
+    expected_digest = canonical_digest(ACCUMULATION_BINDING_SCHEMA, core)
+    if binding["digest"] != expected_digest:
+        raise AccumulationRefused("accumulation binding digest mismatch")
+    expected_semantics_id = (
+        f"{core['operator_semantics_id']}.accumulation.{expected_digest}"
+    )
+    if node.semantics_id != expected_semantics_id:
+        raise AccumulationRefused("node semantics ID does not bind its accumulation policy")
+
+    for policy in _DECLARED_POLICIES:
+        if policy.policy_id == core["policy_id"]:
+            return policy
+    raise AccumulationRefused("node references an unknown accumulation policy")
+
+
 BINARY32_FMA_ACCUMULATION = AccumulationPolicy(
     accumulator_format=IEEE_BINARY32,
     product_mode="fused",
@@ -155,6 +262,7 @@ def accumulate_dot_products(
 
 
 __all__ = [
+    "ACCUMULATION_BINDING_SCHEMA",
     "AccumulationPolicy",
     "AccumulationRefused",
     "BINARY32_FMA_ACCUMULATION",
@@ -163,4 +271,6 @@ __all__ = [
     "BINARY64_SEPARATE_ACCUMULATION",
     "EXACT_RATIONAL_ACCUMULATION",
     "accumulate_dot_products",
+    "bind_accumulation_policy",
+    "verify_accumulation_policy_binding",
 ]
