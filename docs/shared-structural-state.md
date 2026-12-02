@@ -100,66 +100,16 @@ This deliberately reuses PersistentStructuralMemory's expected-revision compare-
 
 Persistence does not authenticate the peers represented inside the state. Admission policy must be established separately before external contributions are trusted for consequential operations.
 
-## Example: build and merge two peer contributions
+## Runnable example
 
-    from structural_vision import (
-        EpistemicStatus,
-        GroundRef,
-        ObserverIntention,
-        PeerIdentity,
-        RealizerSpec,
-        RepresentationRef,
-        SharedStructuralState,
-        SourceRef,
-        SourceScope,
-        StructuralContribution,
-    )
+The complete example creates a canonical Ground, two independently identified peers, distinct receipt-bound contributions, and a merged state:
 
-    source = SourceRef.from_bytes(
-        b"the exact bytes inspected",
-        source_id="dataset:sample-1",
-        revision="1",
-        scope=SourceScope.COMPLETE_INLINE_BYTES,
-    )
-    ground = GroundRef("sample-ground", "1", "a" * 64)
-    representation = RepresentationRef.from_payload(
-        "structural-graph",
-        "1",
-        {"schema": "structural-graph.v1"},
-    )
-    intention = ObserverIntention(
-        ground=ground,
-        subject=source,
-        task="describe graph structure",
-        observation={"fields": ["nodes", "edges"]},
-        coordinate_domain="structural-graph.v1",
-    )
+    python examples/shared_state_exchange.py
 
-    def contribution(peer_id: str, nodes: list[str]) -> StructuralContribution:
-        return StructuralContribution.create(
-            peer=PeerIdentity(peer_id, "example-agent", "1"),
-            source=source,
-            representation=representation,
-            ground=ground,
-            intention=intention,
-            realizer=RealizerSpec("example-observer", "1", ("structural-graph.v1",)),
-            status=EpistemicStatus.HEURISTIC,
-            evidence_scope="peer-supplied-structural-observation",
-            payload_schema="structural-graph.v1",
-            payload={"nodes": nodes, "edges": []},
-        )
+The example produces a divergence result because the peers supplied different structural outputs. It then serializes and restores the shared state, checking that its content address is unchanged.
 
-    left = SharedStructuralState.empty(source).add(contribution("peer-a", ["a", "b"]))
-    right = SharedStructuralState.empty(source).add(contribution("peer-b", ["a", "c"]))
-    combined = left.merge(right)
-
-    assert combined.comparisons[0].relation == "divergence"
-    wire_document = combined.to_json()
-    restored = SharedStructuralState.from_json(wire_document)
-    assert restored.state_digest == combined.state_digest
-
-The example's Ground digest is illustrative. Production contributions must bind the actual canonical Ground document and verifier/evidence contracts used for the task.
-
+The example labels the results as heuristic and peer-asserted. A structurally valid receipt records the declared evidence; it does not transform an unverified peer assertion into an independently verified theorem.
+ 
 ## Next requirements before remote federation
 
 This layer makes structural state portable and mergeable. It does not yet make a remote federation safe. Before enabling remote peer admission or shared services, add:
