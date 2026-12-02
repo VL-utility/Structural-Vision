@@ -424,7 +424,7 @@ class PolicyLinearRealizer:
                         error_type=PolicyLinearRefused,
                     )
                 )
-            except (AccumulationRefused, BinaryFloatCodecRefused) as exc:
+            except (AccumulationRefused, BinaryFloatCodecRefused, PolicyLinearRefused) as exc:
                 raise PolicyLinearRealizationError(str(exc)) from exc
 
         final_bytes = bytes(output_bytes)
@@ -596,7 +596,21 @@ class PolicyLinearVerifier:
                 self.plan.graph.model_ground.ref.digest
             ):
                 return False
+            if response.receipt.source.digest != request.data_ground.source.digest:
+                return False
+            if response.receipt.intention.digest != request.intention.digest:
+                return False
+            if response.receipt.realizer.digest != response.realizer.digest:
+                return False
+            if response.receipt.output_digest != expected_digest:
+                return False
+            if response.receipt.evidence_scope != (
+                "complete-observed-input-and-parameter-window-coverage"
+            ):
+                return False
             metadata = thaw_json(response.receipt.metadata)
+            if metadata.get("node_semantics_id") != self.plan.node.semantics_id:
+                return False
             if metadata.get("accumulation_policy_id") != self.plan.policy.policy_id:
                 return False
             if metadata.get("runtime_qualification") != "reference-only":
