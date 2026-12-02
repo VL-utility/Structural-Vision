@@ -6,7 +6,7 @@ A dot product does not have one universal floating-point result. The product pre
 
 | Policy | Accumulator | Product treatment | Per-term transition |
 |---|---|---|---|
-| `EXACT_DYADIC_ACCUMULATION` | Exact rational | Exact product | Exact addition; no intermediate rounding |
+| `EXACT_RATIONAL_ACCUMULATION` | Exact rational | Exact product | Exact addition; no intermediate rounding |
 | `BINARY32_FMA_ACCUMULATION` | Binary32 | Exact product fused with accumulator | One binary32 ties-to-even rounding of `acc + a*b` |
 | `BINARY32_SEPARATE_ACCUMULATION` | Binary32 | Product rounded to binary32 first | Round product, then round accumulator addition |
 | `BINARY64_FMA_ACCUMULATION` | Binary64 | Exact product fused with accumulator | One binary64 ties-to-even rounding of `acc + a*b` |
@@ -40,4 +40,4 @@ The policies are exact reference models built from rational arithmetic plus the 
 
 These policies do not claim equivalence with PyTorch, CUDA, TPU, cuBLAS, or any other framework or hardware kernel. Real implementations may use different FMA behavior, accumulator precision, reduction trees, denormal modes, or intermediate casts. A future backend may claim parity only by binding one of these policies (or a more precise separately versioned policy) and passing its own differential tests.
 
-The policies are not silently applied to the existing F32/BF16/F16 linear operators. Their exact-dyadic output contracts remain unchanged until a graph node explicitly declares a different accumulation semantics.
+The policies are not silently applied to the existing F32/BF16/F16 linear operators. Their exact-rational output contracts remain unchanged until a graph node explicitly declares a different accumulation semantics.
