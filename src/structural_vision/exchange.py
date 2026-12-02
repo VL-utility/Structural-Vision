@@ -496,14 +496,15 @@ class SharedStructuralState:
         ordered = tuple(unique[key] for key in sorted(unique))
         object.__setattr__(self, "contributions", ordered)
 
-        computed = canonical_digest(
-            self.SCHEMA,
-            {
-                "schema": self.SCHEMA,
-                "subject": self.subject.to_dict(),
-                "contributions": [item.to_dict() for item in ordered],
-            },
-        )
+        state_payload = {
+            "schema": self.SCHEMA,
+            "subject": self.subject.to_dict(),
+            "contributions": [item.to_dict() for item in ordered],
+        }
+        computed = canonical_digest(self.SCHEMA, state_payload)
+        complete_document = {**state_payload, "state_digest": computed}
+        if len(canonical_bytes(complete_document)) > MAX_STATE_BYTES:
+            raise ContractError(f"shared state exceeds {MAX_STATE_BYTES} bytes")
         if self.state_digest:
             require_digest(self.state_digest, "state_digest")
             if self.state_digest != computed:
