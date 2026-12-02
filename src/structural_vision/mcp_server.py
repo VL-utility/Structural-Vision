@@ -13,7 +13,12 @@ from typing import Any, Literal
 from . import __version__
 from .adapters import observe_payload
 from .engine import StructuralVision
-from .exchange import MAX_STATE_BYTES, MAX_STATE_CONTRIBUTIONS, SharedStructuralState
+from .exchange import (
+    MAX_CONTRIBUTION_BYTES,
+    MAX_STATE_BYTES,
+    MAX_STATE_CONTRIBUTIONS,
+    SharedStructuralState,
+)
 
 ContentEncoding = Literal["utf-8", "base64"]
 Modality = Literal["auto", "bytes", "text", "html", "table", "json", "image"]
@@ -68,6 +73,7 @@ def capabilities() -> dict[str, Any]:
             "top_k": MAX_TOP_K,
             "latent_dimension": MAX_LATENT_DIMENSION,
             "source_label_characters": 256,
+            "contribution_payload_bytes": MAX_CONTRIBUTION_BYTES,
             "shared_state_document_bytes": MAX_STATE_BYTES,
             "shared_state_contributions": MAX_STATE_CONTRIBUTIONS,
         },
