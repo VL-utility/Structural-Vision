@@ -45,44 +45,9 @@ The candidate and verifier are separate implementations of the policy iteration.
 
 ## Example
 
-```python
-from structural_vision import (
-    BINARY32_FMA_ACCUMULATION,
-    POLICY_LINEAR_OPERATION,
-    PolicyLinearPlan,
-    PolicyLinearRealizer,
-    PolicyLinearVerifier,
-    RealizerRegistry,
-    bind_accumulation_policy,
-)
-
-# graph is built from one pinned ModelGround and contains a row-major F32
-# linear node whose semantics ID is POLICY_LINEAR_BASE_SEMANTICS.
-base_node = graph.nodes[0]
-bound_node = bind_accumulation_policy(base_node, BINARY32_FMA_ACCUMULATION)
-bound_graph = replace_graph_node(graph, bound_node)  # rebuild immutable NeuralGraphSpec
-
-plan = PolicyLinearPlan(
-    bound_graph,
-    node_id=bound_node.node_id,
-    weight_stream=weight_stream,
-    bias_stream=bias_stream,
-)
-intention = make_intention(
-    operation=POLICY_LINEAR_OPERATION,
-    graph=bound_graph,
-    plan=plan,
-    input_data=input_data,
-)
-request = RealizationRequest(POLICY_LINEAR_OPERATION, input_data, intention)
-
-realizer = PolicyLinearRealizer(plan)
-verifier = PolicyLinearVerifier(plan, realizer)
-registry = RealizerRegistry()
-registry.register(realizer, verifier=verifier)
-report = registry.realize(request)
-assert report.response.receipt.verify()
-assert report.response.output_payload["policy_id"] == BINARY32_FMA_ACCUMULATION.policy_id
-```
-
-The helper names `replace_graph_node` and `make_intention` above stand for the caller's graph reconstruction and ObserverIntention construction; the executable, complete fixture is in `examples/policy_linear.py`.
+The complete executable fixture is in
+`examples/policy_linear.py`. It constructs a pinned ModelGround header,
+observed tensor streams, a graph node with an FMA policy binding, an
+ObserverIntention, and a RealizerRegistry with the independent verifier. The
+example prints the selected policy, decoded output vector, receipt integrity,
+and the explicit `reference-only` runtime qualification.
