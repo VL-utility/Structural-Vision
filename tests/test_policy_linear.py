@@ -1,8 +1,8 @@
 from dataclasses import replace
 from fractions import Fraction
 import hashlib
-import os
 import json
+import os
 import random
 import struct
 
@@ -547,6 +547,7 @@ def test_vl_core_native_policy_linear_matches_independent_python_verifier(
     assert metadata["native_abi_version"] == 1
     assert metadata["native_mode"] in {0, 1, 2, 3}
     assert metadata["native_library_sha256"] == native.library_sha256
+    assert report.response.realizer.revision.endswith(native.library_sha256)
     assert report.response.realizer.evidence_tier == "native"
     assert report.verifier.realizer_digest == native.spec.digest
 
