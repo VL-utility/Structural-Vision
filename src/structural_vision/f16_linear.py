@@ -10,6 +10,13 @@ import struct
 import time
 from typing import Any, Mapping
 
+from .binary_float import (
+    IEEE_BINARY16,
+    binary_bytes_to_fractions,
+    fraction_to_binary_bits,
+    fraction_to_binary_bytes,
+)
+
 from .contracts import (
     ContractError,
     EpistemicStatus,
@@ -46,73 +53,17 @@ class F16LinearRealizationError(RuntimeError):
     """The F16 linear backend could not produce a valid candidate result."""
 
 
-def _round_ratio_to_even(numerator: int, denominator: int) -> int:
-    quotient, remainder = divmod(numerator, denominator)
-    doubled = remainder * 2
-    if doubled > denominator or (doubled == denominator and quotient & 1):
-        quotient += 1
-    return quotient
-
-
-def _round_scaled_fraction_to_even(numerator: int, denominator: int, shift: int) -> int:
-    if shift >= 0:
-        return _round_ratio_to_even(numerator << shift, denominator)
-    return _round_ratio_to_even(numerator, denominator << (-shift))
-
-
 def fraction_to_f16_bits(value: Fraction) -> int:
-    """Round an exact rational to IEEE 754 binary16, round-to-nearest ties-to-even."""
-    if not isinstance(value, Fraction):
-        raise TypeError("value must be a Fraction")
-    sign = 0
-    if value < 0:
-        sign = 1
-        value = -value
-    sign_bits = sign << 15
-    if value == 0:
-        return sign_bits
-
-    numerator = value.numerator
-    denominator = value.denominator
-    exponent = numerator.bit_length() - denominator.bit_length()
-    if exponent >= 0:
-        if numerator < (denominator << exponent):
-            exponent -= 1
-    elif (numerator << (-exponent)) < denominator:
-        exponent -= 1
-
-    if exponent > 15:
-        raise F16LinearRefused("exact result overflows finite float16")
-
-    if exponent >= -14:
-        significand = _round_scaled_fraction_to_even(
-            numerator, denominator, 10 - exponent
-        )
-        if significand == (1 << 11):
-            significand >>= 1
-            exponent += 1
-        if exponent > 15:
-            raise F16LinearRefused("rounded result overflows finite float16")
-        exponent_bits = exponent + 15
-        fraction_bits = significand - (1 << 10)
-        if not 0 <= fraction_bits < (1 << 10):
-            raise F16LinearRefused("float16 normal significand is outside its range")
-    else:
-        significand = _round_scaled_fraction_to_even(numerator, denominator, 24)
-        if significand == 0:
-            return sign_bits
-        if significand >= (1 << 10):
-            exponent_bits = 1
-            fraction_bits = 0
-        else:
-            exponent_bits = 0
-            fraction_bits = significand
-
-    return sign_bits | (exponent_bits << 10) | fraction_bits
+    """Round an exact rational to binary16, round-to-nearest ties-to-even."""
+    return fraction_to_binary_bits(
+        value, IEEE_BINARY16, error_type=F16LinearRefused
+    )
 
 
 def fraction_to_f16_bytes(value: Fraction) -> bytes:
-    return struct.pack("<H", fraction_to_f16_bits(value))
+    return fraction_to_binary_bytes(
+        value, IEEE_BINARY16, error_type=F16LinearRefused
+    )
 
 
 def _decode_f16_values(raw: bytes) -> tuple[float, ...]:
@@ -129,30 +80,10 @@ def _decode_f16_values(raw: bytes) -> tuple[float, ...]:
 
 
 def _decode_f16_fractions(raw: bytes) -> tuple[Fraction, ...]:
-    """Independent verifier decode of each finite binary16 value as an exact rational."""
-    if type(raw) is not bytes or len(raw) % 2:
-        raise F16LinearRefused("F16 payload must be immutable bytes with a length divisible by two")
-    result: list[Fraction] = []
-    for offset in range(0, len(raw), 2):
-        bits = struct.unpack_from("<H", raw, offset)[0]
-        sign = -1 if bits >> 15 else 1
-        exponent = (bits >> 10) & 0x1F
-        fraction = bits & 0x3FF
-        if exponent == 0x1F:
-            raise F16LinearRefused("F16 payload contains NaN or infinity")
-        if exponent == 0:
-            significand = fraction
-            power = -24
-        else:
-            significand = (1 << 10) | fraction
-            power = exponent - 15 - 10
-        numerator = sign * significand
-        if power >= 0:
-            result.append(Fraction(numerator << power, 1))
-        else:
-            result.append(Fraction(numerator, 1 << (-power)))
-    return tuple(result)
-
+    """Independent exact-rational decode for the binary16 representation."""
+    return binary_bytes_to_fractions(
+        raw, IEEE_BINARY16, error_type=F16LinearRefused
+    )
 
 @dataclass(frozen=True, slots=True)
 class F16LinearPlan:
