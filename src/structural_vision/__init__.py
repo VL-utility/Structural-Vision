@@ -237,6 +237,11 @@ from .exchange import (
     SharedStructuralState,
     StructuralContribution,
 )
+from .peer_auth import (
+    PeerSigningKey,
+    PeerTrustAnchor,
+    SignedContribution,
+)
 
 from .realization import (
     DEFAULT_COST_PREFERENCE,
@@ -466,6 +471,9 @@ __all__ = [
     "PeerIdentity",
     "SharedStructuralState",
     "StructuralContribution",
+    "PeerSigningKey",
+    "PeerTrustAnchor",
+    "SignedContribution",
 ]
 
-__version__ = "0.0.15"
+__version__ = "0.0.16"

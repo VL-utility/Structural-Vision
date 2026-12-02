@@ -19,6 +19,7 @@ from .exchange import (
     MAX_STATE_CONTRIBUTIONS,
     SharedStructuralState,
 )
+from .peer_auth import PeerTrustAnchor, SignedContribution
 
 ContentEncoding = Literal["utf-8", "base64"]
 Modality = Literal["auto", "bytes", "text", "html", "table", "json", "image"]
@@ -59,6 +60,10 @@ def capabilities() -> dict[str, Any]:
                 "name": "sv_merge_structural_state",
                 "purpose": "Deterministically merge two portable contribution snapshots without persistence.",
             },
+            {
+                "name": "sv_verify_signed_contribution",
+                "purpose": "Verify one Ed25519-signed contribution against an explicitly supplied external trust anchor.",
+            },
         ],
         "resources": [
             {
@@ -88,6 +93,9 @@ def capabilities() -> dict[str, Any]:
             "shared_state_merge_is_stateless": True,
             "shared_state_merge_persists": False,
             "peer_identity_authenticated": False,
+            "signed_contribution_verification": "explicit Ed25519 trust-anchor input",
+            "trust_registry_installed": False,
+            "shared_state_merge_checks_signatures": False,
         },
         "epistemic_boundary": (
             "Latent vectors are deterministic feature-hash projections. "
@@ -238,6 +246,41 @@ def merge_structural_states(left_json: str, right_json: str) -> dict[str, Any]:
     }
 
 
+def verify_signed_contribution(
+    signed_contribution_json: str,
+    trust_anchor_json: str,
+) -> dict[str, Any]:
+    """Verify one signed contribution against a separately supplied trust anchor.
+
+    The public key embedded in the signed envelope is never used as its own
+    trust anchor. This operation is stateless and makes no correctness or
+    authorization decision about the contribution's payload.
+    """
+    signed = SignedContribution.from_json(signed_contribution_json)
+    anchor = PeerTrustAnchor.from_json(trust_anchor_json)
+    try:
+        contribution = signed.admit(anchor)
+    except ValueError as exc:
+        raise ValueError(str(exc)) from exc
+    return {
+        "schema": "structural-vision.signed-contribution-verification.v1",
+        "verified": True,
+        "peer_id": signed.peer_id,
+        "key_generation": signed.key_generation,
+        "public_key_hex": signed.public_key_hex,
+        "contribution_digest": contribution.contribution_digest,
+        "contribution": contribution.to_dict(),
+        "persistence_performed": False,
+        "authorization_granted": False,
+        "correctness_certified": False,
+        "trust_boundary": (
+            "Signature control was verified against the supplied trust anchor. "
+            "The caller must have pinned that anchor independently; this result "
+            "does not authorize the peer or certify the contribution's truth."
+        ),
+    }
+
+
 def create_mcp_server() -> Any:
     """Create the optional MCP server without making it a core dependency."""
     try:
@@ -254,7 +297,10 @@ def create_mcp_server() -> Any:
         instructions=(
             "Structural Vision is a read-only structural observer. Call "
             "sv_capabilities first to inspect limits and semantics, then pass "
-            "caller-supplied content to sv_inspect_content. The source argument "
+            "caller-supplied content to sv_inspect_content. Verify signed "
+            "contributions with sv_verify_signed_contribution using a trust "
+            "anchor pinned outside the envelope. State compare/merge remains "
+            "signature-unaware. The source argument "
             "is only a provenance label; this server does not open local paths. "
             "Prediction and attention outputs are heuristic inspection signals."
         ),
@@ -314,6 +360,23 @@ def create_mcp_server() -> Any:
         authority or persistence is activated by this operation.
         """
         return merge_structural_states(left_state_json, right_state_json)
+
+
+    @server.tool()
+    def sv_verify_signed_contribution(
+        signed_contribution_json: str,
+        trust_anchor_json: str,
+    ) -> dict[str, Any]:
+        """Verify Ed25519 authorship against an independently pinned peer key.
+
+        The supplied trust anchor is verifier configuration, not a value to
+        copy from the signed envelope. The tool does not install trust policy,
+        persist the contribution, authorize actions, or certify payload truth.
+        """
+        return verify_signed_contribution(
+            signed_contribution_json,
+            trust_anchor_json,
+        )
 
 
     @server.resource(

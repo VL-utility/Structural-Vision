@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/VL-utility/Structural-Vision/main/docs/signed-contribution.schema.json",
+  "title": "Structural Vision signed contribution",
+  "description": "An Ed25519-signed contribution envelope. Signature validity and trust-anchor admission require runtime verification; JSON Schema alone cannot establish either.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "peer_id",
+    "key_generation",
+    "public_key_hex",
+    "signature_scheme",
+    "signing_digest",
+    "signature_hex",
+    "contribution"
+  ],
+  "properties": {
+    "schema": {
+      "const": "structural-vision.signed-contribution.v1"
+    },
+    "peer_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "key_generation": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "public_key_hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "signature_scheme": {
+      "const": "Ed25519"
+    },
+    "signing_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "signature_hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{128}$"
+    },
+    "contribution": {
+      "$ref": "https://raw.githubusercontent.com/VL-utility/Structural-Vision/main/docs/shared-structural-state.schema.json#/$defs/contribution"
+    }
+  }
+}
