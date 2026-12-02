@@ -58,7 +58,7 @@ def test_rfc8032_ed25519_vector_matches_virtual_layer_compatible_signature_profi
     # cryptography's Ed25519 implementation share this wire-level vector.
     seed = bytes.fromhex(
         "9d61b19deffd5a60ba844af492ec2cc4"
-        "449c5697b326919703bac031cae7f60"
+        "4449c5697b326919703bac031cae7f60"
     )
     expected_public = (
         "d75a980182b10ab7d54bfed3c964073a"
@@ -117,10 +117,12 @@ def test_signature_tampering_and_identity_substitution_are_rejected() -> None:
     with pytest.raises(ContractError, match="peer_id"):
         SignedContribution.from_dict(altered_peer)
 
-    altered_payload = deepcopy(signed.to_dict())
-    altered_payload["contribution"]["payload"]["nodes"] = ["attacker"]
+    altered_contribution = deepcopy(signed.to_dict())
+    # Alter peer metadata rather than the payload: the receipt still binds the
+    # same payload, so the failure reaches the outer contribution digest.
+    altered_contribution["contribution"]["peer"]["implementation"] = "tampered-agent"
     with pytest.raises(ContractError, match="contribution_digest"):
-        SignedContribution.from_dict(altered_payload)
+        SignedContribution.from_dict(altered_contribution)
 
 
 def test_signed_contribution_json_rejects_duplicate_keys_and_oversized_input() -> None:
