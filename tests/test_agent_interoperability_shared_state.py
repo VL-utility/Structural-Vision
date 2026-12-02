@@ -71,11 +71,34 @@ def test_mcp_client_discovers_shared_state_tools() -> None:
 
     server = create_mcp_server()
 
-    async def discover() -> list[str]:
+    async def discover_and_call() -> tuple[list[str], object, object]:
         async with Client(server, raise_exceptions=True) as client:
             listed = await client.list_tools()
-            return [tool.name for tool in listed.tools]
+            names = [tool.name for tool in listed.tools]
+            left = make_state("peer-a", "structure-a")
+            right = make_state("peer-b", "structure-b")
+            merged = await client.call_tool(
+                "sv_merge_structural_state",
+                {
+                    "left_state_json": left.to_json(),
+                    "right_state_json": right.to_json(),
+                },
+            )
+            state_json = json.dumps(
+                merged.structured_content["state"],
+                sort_keys=True,
+                separators=(",", ":"),
+            )
+            comparison = await client.call_tool(
+                "sv_compare_structural_state",
+                {"state_json": state_json},
+            )
+            return names, merged, comparison
 
-    names = asyncio.run(discover())
+    names, merged, comparison = asyncio.run(discover_and_call())
     assert "sv_compare_structural_state" in names
     assert "sv_merge_structural_state" in names
+    assert merged.is_error is False
+    assert comparison.is_error is False
+    assert merged.structured_content["comparisons"][0]["relation"] == "divergence"
+    assert comparison.structured_content["comparisons"][0]["relation"] == "divergence"
