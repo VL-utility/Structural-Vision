@@ -295,9 +295,18 @@ def test_two_peers_diverge_then_rotate_revoke_and_survive_memory_restart(tmp_pat
         last_sequence=store.sequence_high_water("peer-a", now_epoch_ms=now),
         issued=now + 100,
     )
+    peer_b_current = build_peer_trust_record(
+        peer_id="peer-b",
+        generation=peer_b["generation"],
+        genesis_public_key_hex=peer_b["genesis_public_key_hex"],
+        public_key_hex=peer_b["public_key_hex"],
+        grants=peer_b["grants"],
+        transition_chain=peer_b["transition_chain"],
+        last_sequence=store.sequence_high_water("peer-b", now_epoch_ms=now),
+    )
     registry_v2 = _registry(
         authority,
-        [peer_a_v2, peer_b],
+        [peer_a_v2, peer_b_current],
         version=2,
         previous=registry_v1["registry_digest"],
         issued=now + 200,

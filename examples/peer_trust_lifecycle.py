@@ -237,9 +237,18 @@ def main() -> None:
             transition_chain=[transition],
             last_sequence=1,
         )
+        peer_b_current = build_peer_trust_record(
+            peer_id="demo-peer-b",
+            generation=peer_b["generation"],
+            genesis_public_key_hex=peer_b["genesis_public_key_hex"],
+            public_key_hex=peer_b["public_key_hex"],
+            grants=peer_b["grants"],
+            transition_chain=peer_b["transition_chain"],
+            last_sequence=trust.sequence_high_water("demo-peer-b", now_epoch_ms=now),
+        )
         registry_v2 = make_registry(
             authority,
-            [peer_a_v2, peer_b],
+            [peer_a_v2, peer_b_current],
             version=2,
             previous=registry_v1["registry_digest"],
             issued=now + 200,

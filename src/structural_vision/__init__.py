@@ -505,4 +505,4 @@ __all__ = [
     "verify_signed_peer_trust_registry",
 ]
 
-__version__ = "0.0.18"
+__version__ = "0.0.19"
