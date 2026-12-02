@@ -515,10 +515,11 @@ def test_tiled_f16_linear_streams_weight_matrix_larger_than_one_window():
 
 
 def test_exact_verifier_rejects_binary64_candidate_on_a_f16_midpoint_plus_tiny_term():
-    # Exact dot product = 1 + 2^-11 + 2^-48, just above the midpoint
-    # between F16 1.0 (even) and the next representable value.
-    # Binary64 summation loses 2^-48 at that scale and lands on the midpoint.
-    weights = struct.pack("<3H", 0x3C00, 0x1000, 0x0001)
+    # Exact dot product = 32768 + 16 + 2^-48 = 32784 + 2^-48.
+    # 32784 is the F16 midpoint between 32768 (even) and 32800.
+    # At this magnitude 2^-48 is below half a binary64 ULP, so the
+    # binary64 candidate lands on the midpoint while the exact sum is above it.
+    weights = struct.pack("<3H", 0x5C00, 0x4400, 0x0001)
     header_value = {
         "projection.weight": {
             "dtype": "F16",
@@ -577,7 +578,7 @@ def test_exact_verifier_rejects_binary64_candidate_on_a_f16_midpoint_plus_tiny_t
     )
     plan = F16LinearPlan(graph, "projection", stream)
     input_data = DataGround.from_bytes(
-        struct.pack("<3H", 0x3C00, 0x3C00, 0x0001),
+        struct.pack("<3H", 0x5800, 0x4400, 0x0001),
         source_id="example:f16-midpoint-input",
         revision="input-r1",
     )
@@ -603,11 +604,11 @@ def test_exact_verifier_rejects_binary64_candidate_on_a_f16_midpoint_plus_tiny_t
     realizer = F16LinearRealizer(plan)
     verifier = F16LinearVerifier(plan, realizer)
     candidate = realizer.execute(request)
-    exact = Fraction(1, 1) + Fraction(1, 1 << 11) + Fraction(1, 1 << 48)
+    exact = Fraction(32768, 1) + Fraction(16, 1) + Fraction(1, 1 << 48)
 
-    assert fraction_to_f16_bits(exact) == 0x3C01
+    assert fraction_to_f16_bits(exact) == 0x7801
     assert bytes.fromhex(candidate.output_payload["values_le_hex"]) == struct.pack(
-        "<H", 0x3C00
+        "<H", 0x7800
     )
     assert not verifier.verify(request, candidate)
 
