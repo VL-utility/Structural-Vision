@@ -587,6 +587,22 @@ def test_vl_core_native_policy_linear_preserves_fma_vs_separate_divergence(
     assert outputs[BINARY32_SEPARATE_ACCUMULATION] == b"\x00" * 4
 
 
+def test_vl_core_native_policy_verifier_rejects_library_identity_substitution(
+    native_vl_core_library,
+):
+    fixture = build_fixture(BINARY32_FMA_ACCUMULATION)
+    native = VLCoreNativePolicyLinearRealizer(
+        fixture["plan"], native_vl_core_library
+    )
+    verifier = PolicyLinearVerifier(fixture["plan"], native)
+    valid = native.execute(fixture["request"])
+    payload = thaw_json(valid.receipt.metadata)
+    payload["native_library_sha256"] = "0" * 64
+    receipt = replace(valid.receipt, metadata=payload, receipt_digest="")
+    tampered = replace(valid, receipt=receipt)
+    assert verifier.verify(fixture["request"], tampered) is False
+
+
 def test_vl_core_native_policy_linear_refuses_exact_rational_mode(
     native_vl_core_library,
 ):
