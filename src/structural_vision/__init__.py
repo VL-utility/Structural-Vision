@@ -231,6 +231,13 @@ from .vlcore import (
     VLCoreUnavailable,
     make_rule90_request,
 )
+from .exchange import (
+    ContributionComparison,
+    PeerIdentity,
+    SharedStructuralState,
+    StructuralContribution,
+)
+
 from .realization import (
     DEFAULT_COST_PREFERENCE,
     PythonFiniteObserverRealizer,
@@ -455,6 +462,10 @@ __all__ = [
     "build_ipv4_datagram",
     "minimize_future_observer",
     "observe_payload",
+    "ContributionComparison",
+    "PeerIdentity",
+    "SharedStructuralState",
+    "StructuralContribution",
 ]
 
 __version__ = "0.0.14"
