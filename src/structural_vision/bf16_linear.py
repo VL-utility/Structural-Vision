@@ -10,6 +10,13 @@ import struct
 import time
 from typing import Any, Mapping
 
+from .binary_float import (
+    BFLOAT16,
+    binary_bytes_to_fractions,
+    fraction_to_binary_bits,
+    fraction_to_binary_bytes,
+)
+
 from .contracts import (
     ContractError,
     EpistemicStatus,
@@ -46,77 +53,17 @@ class BF16LinearRealizationError(RuntimeError):
     """The BF16 linear backend could not produce a valid candidate result."""
 
 
-def _round_ratio_to_even(numerator: int, denominator: int) -> int:
-    quotient, remainder = divmod(numerator, denominator)
-    doubled = remainder * 2
-    if doubled > denominator or (doubled == denominator and quotient & 1):
-        quotient += 1
-    return quotient
-
-
-def _round_scaled_fraction_to_even(numerator: int, denominator: int, shift: int) -> int:
-    if shift >= 0:
-        return _round_ratio_to_even(numerator << shift, denominator)
-    return _round_ratio_to_even(numerator, denominator << (-shift))
-
-
 def fraction_to_bf16_bits(value: Fraction) -> int:
-    """Round an exact rational to IEEE 754 bfloat16, round-to-nearest ties-to-even.
-
-    Exact zero is canonicalized to positive zero. Overflow is refused rather
-    than producing infinity; NaN is impossible because the input is rational.
-    """
-    if not isinstance(value, Fraction):
-        raise TypeError("value must be a Fraction")
-    sign = 0
-    if value < 0:
-        sign = 1
-        value = -value
-    sign_bits = sign << 15
-    if value == 0:
-        return sign_bits
-
-    numerator = value.numerator
-    denominator = value.denominator
-    exponent = numerator.bit_length() - denominator.bit_length()
-    if exponent >= 0:
-        if numerator < (denominator << exponent):
-            exponent -= 1
-    elif (numerator << (-exponent)) < denominator:
-        exponent -= 1
-
-    if exponent > 127:
-        raise BF16LinearRefused("exact result overflows finite bfloat16")
-
-    if exponent >= -126:
-        significand = _round_scaled_fraction_to_even(
-            numerator, denominator, 7 - exponent
-        )
-        if significand == (1 << 8):
-            significand >>= 1
-            exponent += 1
-        if exponent > 127:
-            raise BF16LinearRefused("rounded result overflows finite bfloat16")
-        exponent_bits = exponent + 127
-        fraction_bits = significand - (1 << 7)
-        if not 0 <= fraction_bits < (1 << 7):
-            raise BF16LinearRefused("bfloat16 normal significand is outside its range")
-    else:
-        significand = _round_scaled_fraction_to_even(numerator, denominator, 133)
-        if significand == 0:
-            return sign_bits
-        if significand >= (1 << 7):
-            exponent_bits = 1
-            fraction_bits = 0
-        else:
-            exponent_bits = 0
-            fraction_bits = significand
-
-    return sign_bits | (exponent_bits << 7) | fraction_bits
+    """Round an exact rational to bfloat16, round-to-nearest ties-to-even."""
+    return fraction_to_binary_bits(
+        value, BFLOAT16, error_type=BF16LinearRefused
+    )
 
 
 def fraction_to_bf16_bytes(value: Fraction) -> bytes:
-    return struct.pack("<H", fraction_to_bf16_bits(value))
+    return fraction_to_binary_bytes(
+        value, BFLOAT16, error_type=BF16LinearRefused
+    )
 
 
 def _decode_bf16_values(raw: bytes) -> tuple[float, ...]:
@@ -133,29 +80,10 @@ def _decode_bf16_values(raw: bytes) -> tuple[float, ...]:
 
 
 def _decode_bf16_fractions(raw: bytes) -> tuple[Fraction, ...]:
-    """Independent verifier decode of each finite BF16 as its exact rational value."""
-    if type(raw) is not bytes or len(raw) % 2:
-        raise BF16LinearRefused("BF16 payload must be immutable bytes with a length divisible by two")
-    result: list[Fraction] = []
-    for offset in range(0, len(raw), 2):
-        bits = struct.unpack_from("<H", raw, offset)[0]
-        sign = -1 if bits >> 15 else 1
-        exponent = (bits >> 7) & 0xFF
-        fraction = bits & 0x7F
-        if exponent == 0xFF:
-            raise BF16LinearRefused("BF16 payload contains NaN or infinity")
-        if exponent == 0:
-            significand = fraction
-            power = -133
-        else:
-            significand = (1 << 7) | fraction
-            power = exponent - 127 - 7
-        numerator = sign * significand
-        if power >= 0:
-            result.append(Fraction(numerator << power, 1))
-        else:
-            result.append(Fraction(numerator, 1 << (-power)))
-    return tuple(result)
+    """Independent exact-rational decode for the bfloat16 representation."""
+    return binary_bytes_to_fractions(
+        raw, BFLOAT16, error_type=BF16LinearRefused
+    )
 
 
 @dataclass(frozen=True, slots=True)

@@ -10,6 +10,13 @@ import struct
 import time
 from typing import Any, Mapping
 
+from .binary_float import (
+    IEEE_BINARY32,
+    binary_bytes_to_fractions,
+    fraction_to_binary_bits,
+    fraction_to_binary_bytes,
+)
+
 from .contracts import (
     ContractError,
     EpistemicStatus,
@@ -46,79 +53,17 @@ class F32LinearRealizationError(RuntimeError):
     """The F32 linear backend could not produce a valid candidate result."""
 
 
-def _round_ratio_to_even(numerator: int, denominator: int) -> int:
-    quotient, remainder = divmod(numerator, denominator)
-    doubled = remainder * 2
-    if doubled > denominator or (doubled == denominator and quotient & 1):
-        quotient += 1
-    return quotient
-
-
-def _round_scaled_fraction_to_even(numerator: int, denominator: int, shift: int) -> int:
-    if shift >= 0:
-        return _round_ratio_to_even(numerator << shift, denominator)
-    return _round_ratio_to_even(numerator, denominator << (-shift))
-
-
 def fraction_to_f32_bits(value: Fraction) -> int:
-    """Round an exact rational to IEEE-754 binary32, round-to-nearest ties-to-even.
-
-    Exact zero is canonicalized to positive zero. Overflow is refused rather than
-    producing infinity; NaN is impossible because the input is a rational.
-    """
-    if not isinstance(value, Fraction):
-        raise TypeError("value must be a Fraction")
-    sign = 0
-    if value < 0:
-        sign = 1
-        value = -value
-    sign_bits = sign << 31
-    if value == 0:
-        return sign_bits
-
-    numerator = value.numerator
-    denominator = value.denominator
-
-    exponent = numerator.bit_length() - denominator.bit_length()
-    if exponent >= 0:
-        if numerator < (denominator << exponent):
-            exponent -= 1
-    elif (numerator << (-exponent)) < denominator:
-        exponent -= 1
-
-    if exponent > 127:
-        raise F32LinearRefused("exact result overflows finite binary32")
-
-    if exponent >= -126:
-        significand = _round_scaled_fraction_to_even(
-            numerator, denominator, 23 - exponent
-        )
-        if significand == (1 << 24):
-            significand >>= 1
-            exponent += 1
-        if exponent > 127:
-            raise F32LinearRefused("rounded result overflows finite binary32")
-        exponent_bits = exponent + 127
-        fraction_bits = significand - (1 << 23)
-        if not 0 <= fraction_bits < (1 << 23):
-            raise F32LinearRefused("binary32 normal significand is outside its range")
-    else:
-        significand = _round_scaled_fraction_to_even(numerator, denominator, 149)
-        if significand == 0:
-            return sign_bits
-        if significand >= (1 << 23):
-            # Rounding the largest subnormal interval can produce the minimum normal.
-            exponent_bits = 1
-            fraction_bits = 0
-        else:
-            exponent_bits = 0
-            fraction_bits = significand
-
-    return sign_bits | (exponent_bits << 23) | fraction_bits
+    """Round an exact rational to binary32, round-to-nearest ties-to-even."""
+    return fraction_to_binary_bits(
+        value, IEEE_BINARY32, error_type=F32LinearRefused
+    )
 
 
 def fraction_to_f32_bytes(value: Fraction) -> bytes:
-    return struct.pack("<I", fraction_to_f32_bits(value))
+    return fraction_to_binary_bytes(
+        value, IEEE_BINARY32, error_type=F32LinearRefused
+    )
 
 
 def _decode_f32_values(raw: bytes) -> tuple[float, ...]:
@@ -132,30 +77,10 @@ def _decode_f32_values(raw: bytes) -> tuple[float, ...]:
 
 
 def _decode_f32_fractions(raw: bytes) -> tuple[Fraction, ...]:
-    """Independent verifier decoding: preserve each finite binary32 as an exact rational."""
-    if type(raw) is not bytes or len(raw) % 4:
-        raise F32LinearRefused("F32 payload must be immutable bytes with a length divisible by four")
-    count = len(raw) // 4
-    result: list[Fraction] = []
-    for offset in range(0, count * 4, 4):
-        bits = struct.unpack_from("<I", raw, offset)[0]
-        sign = -1 if bits >> 31 else 1
-        exponent = (bits >> 23) & 0xFF
-        fraction = bits & ((1 << 23) - 1)
-        if exponent == 0xFF:
-            raise F32LinearRefused("F32 payload contains NaN or infinity")
-        if exponent == 0:
-            significand = fraction
-            power = -149
-        else:
-            significand = (1 << 23) | fraction
-            power = exponent - 127 - 23
-        numerator = sign * significand
-        if power >= 0:
-            result.append(Fraction(numerator << power, 1))
-        else:
-            result.append(Fraction(numerator, 1 << (-power)))
-    return tuple(result)
+    """Independent exact-rational decode for the binary32 representation."""
+    return binary_bytes_to_fractions(
+        raw, IEEE_BINARY32, error_type=F32LinearRefused
+    )
 
 
 @dataclass(frozen=True, slots=True)
