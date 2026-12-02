@@ -111,7 +111,7 @@ Peers can now exchange immutable contribution envelopes and combine them into a 
 
 Two additional tools are available:
 
-- sv_compare_structural_state compares contributions and reports single, agreement, or divergence groups.
+- sv_compare_structural_state compares contributions and reports single, repeat, agreement, or divergence groups.
 - sv_merge_structural_state performs a deterministic, idempotent union of two snapshots for the same SourceRef.
 
 Divergent interpretations are retained. The tools do not select a winner, perform majority voting, authenticate peer identities, or write durable memory. The exchange format, canonical digest rules, import validation, contribution limits, optional compare-and-swap persistence, and trust boundaries are specified in [Shared structural state](shared-structural-state.md).
