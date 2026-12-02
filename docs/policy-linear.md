@@ -29,6 +29,32 @@ The initial policy catalog contains:
 
 The output payload binds the request input source and data digest, ModelGround-backed graph and node identities, accumulation policy ID, complete weight and bias stream digests, output value ID, F32 shape, output bytes, and output SHA-256. The observation receipt binds the same intention and model Ground, with bounded evidence scope.
 
+## Optional native CPU backend
+
+The Virtual Layer's `vl-core` exposes a scalar C-ABI kernel,
+`vl_policy_linear_f32`, with an explicit ABI version function. Structural
+Vision adapts it through `VLCoreNativePolicyLinearRealizer`.
+
+| Native mode | Accumulator | Product/add rule |
+|---|---|---|
+| 0 | Binary32 | Fused multiply-add |
+| 1 | Binary32 | Separately rounded product, then add |
+| 2 | Binary64 | Fused multiply-add |
+| 3 | Binary64 | Separately rounded product, then add |
+
+The native adapter refuses exact-rational policy, non-little-endian hosts,
+unknown ABI versions, missing symbols, or a failed 1×1 FMA sentinel. It invokes
+the kernel one output row at a time, so large weight tensors are not
+materialized as one native buffer. The C ABI validates dimensions, overflow,
+pointer spans/alignment, output aliasing, finite operands/intermediates, and
+unsupported modes before writing the row.
+
+A native receipt identifies the shared-library SHA-256, C symbol, ABI version,
+and mode. The Python `PolicyLinearVerifier` independently computes the exact
+expected value from rational operands and validates the native output and
+receipt. This is scalar host-CPU evidence only. It is not evidence of PyTorch,
+cuBLAS, CUDA, TPU, SIMD, or a batched GEMM implementation's behavior.
+
 ## Independent verification
 
 `PolicyLinearVerifier` does not call `accumulate_dot_products`. It independently repeats the ordered policy transitions from exact rational input values, using the shared finite-format codec only for individual rounding and decoding steps. It reconstructs the full expected output payload and validates the payload digest, receipt, graph Ground, representation, policy ID, and source-bound plan identity.
@@ -48,6 +74,8 @@ The candidate and verifier are separate implementations of the policy iteration.
 The complete executable fixture is in
 `examples/policy_linear.py`. It constructs a pinned ModelGround header,
 observed tensor streams, a graph node with an FMA policy binding, an
-ObserverIntention, and a RealizerRegistry with the independent verifier. The
-example prints the selected policy, decoded output vector, receipt integrity,
-and the explicit `reference-only` runtime qualification.
+ObserverIntention, and a RealizerRegistry with the independent verifier. By
+default it uses the Python reference executor. Set `VL_CORE_LIBRARY` to a built
+`vl-core` shared-library path to select the native scalar CPU backend; the same
+independent verifier is used in either case. The example prints the selected
+policy, decoded output vector, receipt integrity, and runtime qualification.

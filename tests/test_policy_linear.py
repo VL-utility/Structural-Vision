@@ -2,6 +2,8 @@ from dataclasses import replace
 from fractions import Fraction
 import hashlib
 import json
+import os
+import random
 import struct
 
 import pytest
@@ -23,6 +25,8 @@ from structural_vision import (
     PolicyLinearRealizer,
     PolicyLinearRefused,
     PolicyLinearVerifier,
+    VLCoreNativePolicyLinearRealizer,
+    VLCoreUnavailable,
     RealizationRequest,
     RealizerRegistry,
     SafetensorsHeader,
@@ -501,3 +505,175 @@ def test_policy_linear_refuses_non_finite_input_and_checkpoint_substitution():
     snapshot["plan_digest"] = "0" * 64
     assert realizer.validate_checkpoint(snapshot) is False
     assert realizer.validate_checkpoint(realizer.checkpoint()) is True
+
+
+@pytest.fixture(scope="session")
+def native_vl_core_library():
+    library_path = os.environ.get("VL_CORE_LIBRARY")
+    if not library_path:
+        pytest.skip("VL_CORE_LIBRARY is only set by the native conformance workflow")
+    return library_path
+
+
+@pytest.mark.parametrize(
+    "policy",
+    [
+        BINARY32_FMA_ACCUMULATION,
+        BINARY32_SEPARATE_ACCUMULATION,
+        BINARY64_FMA_ACCUMULATION,
+        BINARY64_SEPARATE_ACCUMULATION,
+    ],
+)
+def test_vl_core_native_policy_linear_matches_independent_python_verifier(
+    native_vl_core_library, policy
+):
+    fixture = build_fixture(policy)
+    native = VLCoreNativePolicyLinearRealizer(
+        fixture["plan"], native_vl_core_library
+    )
+    verifier = PolicyLinearVerifier(fixture["plan"], native)
+    registry = RealizerRegistry()
+    registry.register(native, verifier=verifier)
+    report = registry.realize(fixture["request"])
+
+    reference = PolicyLinearRealizer(fixture["plan"]).execute(fixture["request"])
+    assert report.response.output_payload["values_le_hex"] == (
+        reference.output_payload["values_le_hex"]
+    )
+    assert report.response.receipt.verify()
+    metadata = thaw_json(report.response.receipt.metadata)
+    assert metadata["runtime_qualification"] == "native-scalar-cpu-kernel"
+    assert metadata["native_symbol"] == "vl_policy_linear_f32"
+    assert metadata["native_abi_version"] == 1
+    assert metadata["native_mode"] in {0, 1, 2, 3}
+    assert metadata["native_library_sha256"] == native.library_sha256
+    assert report.response.realizer.revision.endswith(native.library_sha256)
+    assert report.response.realizer.evidence_tier == "native"
+    assert report.verifier.realizer_digest == native.spec.digest
+
+
+@pytest.mark.parametrize(
+    "policy",
+    [
+        BINARY32_FMA_ACCUMULATION,
+        BINARY32_SEPARATE_ACCUMULATION,
+        BINARY64_FMA_ACCUMULATION,
+        BINARY64_SEPARATE_ACCUMULATION,
+    ],
+)
+def test_vl_core_native_policy_linear_matches_seeded_finite_corpus(
+    native_vl_core_library, policy
+):
+    rng = random.Random(0x5EED_2026)
+    for case in range(6):
+        input_features = 7
+        output_features = 3
+
+        def finite_value():
+            mantissa = rng.uniform(-1.0, 1.0)
+            exponent = rng.randint(-8, 8)
+            return mantissa * (2.0 ** exponent)
+
+        input_values = tuple(finite_value() for _ in range(input_features))
+        weight_values = tuple(
+            finite_value() for _ in range(input_features * output_features)
+        )
+        bias_values = tuple(finite_value() for _ in range(output_features))
+        fixture = build_fixture(
+            policy,
+            input_values=input_values,
+            weight_values=weight_values,
+            bias_values=bias_values,
+        )
+        native = VLCoreNativePolicyLinearRealizer(
+            fixture["plan"], native_vl_core_library
+        )
+        verifier = PolicyLinearVerifier(fixture["plan"], native)
+        registry = RealizerRegistry()
+        registry.register(native, verifier=verifier)
+        report = registry.realize(fixture["request"])
+        reference = PolicyLinearRealizer(fixture["plan"]).execute(
+            fixture["request"]
+        )
+
+        assert report.response.output_payload["values_le_hex"] == (
+            reference.output_payload["values_le_hex"]
+        ), f"policy={policy.policy_id}, case={case}"
+        assert report.response.receipt.verify()
+
+
+def test_vl_core_native_policy_linear_preserves_fma_vs_separate_divergence(
+    native_vl_core_library,
+):
+    input_value = Fraction(1) + Fraction(1, 1 << 23)
+    weight_value = Fraction(1) - Fraction(1, 1 << 24)
+    fixtures = {
+        BINARY32_FMA_ACCUMULATION: build_fixture(
+            BINARY32_FMA_ACCUMULATION,
+            input_values=(float(input_value),),
+            weight_values=(float(weight_value),),
+            bias_values=(-1.0,),
+        ),
+        BINARY32_SEPARATE_ACCUMULATION: build_fixture(
+            BINARY32_SEPARATE_ACCUMULATION,
+            input_values=(float(input_value),),
+            weight_values=(float(weight_value),),
+            bias_values=(-1.0,),
+        ),
+    }
+    outputs = {}
+    for policy, fixture in fixtures.items():
+        native = VLCoreNativePolicyLinearRealizer(
+            fixture["plan"], native_vl_core_library
+        )
+        verifier = PolicyLinearVerifier(fixture["plan"], native)
+        registry = RealizerRegistry()
+        registry.register(native, verifier=verifier)
+        report = registry.realize(fixture["request"])
+        outputs[policy] = bytes.fromhex(
+            report.response.output_payload["values_le_hex"]
+        )
+    assert outputs[BINARY32_FMA_ACCUMULATION] != outputs[
+        BINARY32_SEPARATE_ACCUMULATION
+    ]
+    assert outputs[BINARY32_SEPARATE_ACCUMULATION] == b"\x00" * 4
+
+
+def test_vl_core_native_policy_verifier_rejects_library_identity_substitution(
+    native_vl_core_library,
+):
+    fixture = build_fixture(BINARY32_FMA_ACCUMULATION)
+    native = VLCoreNativePolicyLinearRealizer(
+        fixture["plan"], native_vl_core_library
+    )
+    verifier = PolicyLinearVerifier(fixture["plan"], native)
+    valid = native.execute(fixture["request"])
+    payload = thaw_json(valid.receipt.metadata)
+    payload["native_library_sha256"] = "0" * 64
+    receipt = replace(valid.receipt, metadata=payload, receipt_digest="")
+    tampered = replace(valid, receipt=receipt)
+    assert verifier.verify(fixture["request"], tampered) is False
+
+
+def test_vl_core_native_policy_linear_refuses_exact_rational_mode(
+    native_vl_core_library,
+):
+    fixture = build_fixture(EXACT_RATIONAL_ACCUMULATION)
+    with pytest.raises(VLCoreUnavailable, match="exact-rational mode remains reference-only"):
+        VLCoreNativePolicyLinearRealizer(
+            fixture["plan"], native_vl_core_library
+        )
+
+
+def test_vl_core_native_policy_linear_checkpoint_binds_binary_and_plan(
+    native_vl_core_library,
+):
+    fixture = build_fixture(BINARY64_FMA_ACCUMULATION)
+    native = VLCoreNativePolicyLinearRealizer(
+        fixture["plan"], native_vl_core_library
+    )
+    checkpoint = native.checkpoint()
+    assert native.validate_checkpoint(checkpoint)
+    altered = dict(checkpoint)
+    altered["library_sha256"] = "0" * 64
+    assert not native.validate_checkpoint(altered)

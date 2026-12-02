@@ -214,6 +214,10 @@ from .policy_linear import (
     PolicyLinearRefused,
     PolicyLinearVerifier,
 )
+from .vlcore_policy_linear import (
+    VLCoreNativePolicyLinearRealizer,
+    VLCorePolicyLinearExecutionError,
+)
 from .streaming import LatencyBreakdown, OnlineObserver, StreamRoute, StreamStep
 from .vlcore import (
     MAX_RULE90_CELLS,
@@ -246,6 +250,8 @@ from .realization import (
 )
 
 __all__ = [
+    "VLCoreNativePolicyLinearRealizer",
+    "VLCorePolicyLinearExecutionError",
     "POLICY_LINEAR_BASE_SEMANTICS",
     "POLICY_LINEAR_OBSERVATION_SCHEMA",
     "POLICY_LINEAR_OPERATION",

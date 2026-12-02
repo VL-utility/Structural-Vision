@@ -1,6 +1,7 @@
 """Run an F32 linear graph node under an explicitly bound accumulation policy."""
 
 import json
+import os
 import struct
 
 from structural_vision import (
@@ -16,6 +17,7 @@ from structural_vision import (
     PolicyLinearPlan,
     PolicyLinearRealizer,
     PolicyLinearVerifier,
+    VLCoreNativePolicyLinearRealizer,
     RealizationRequest,
     RealizerRegistry,
     ResourceVector,
@@ -148,7 +150,11 @@ intention = ObserverIntention(
 )
 request = RealizationRequest(POLICY_LINEAR_OPERATION, input_data, intention)
 
-realizer = PolicyLinearRealizer(plan)
+native_library = os.environ.get("VL_CORE_LIBRARY")
+if native_library:
+    realizer = VLCoreNativePolicyLinearRealizer(plan, native_library)
+else:
+    realizer = PolicyLinearRealizer(plan)
 verifier = PolicyLinearVerifier(plan, realizer)
 registry = RealizerRegistry()
 registry.register(realizer, verifier=verifier)
