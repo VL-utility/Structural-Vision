@@ -94,6 +94,7 @@ _SEQUENCED_FIELDS = {
     "sequence",
     "nonce",
     "public_key_hex",
+    "contribution_digest",
     "signature_scheme",
     "signing_digest",
     "signature_hex",
@@ -592,11 +593,11 @@ def _peer_state_continues(
         old["last_sequence"],
         _integer(minimum_last_sequence, "minimum_last_sequence"),
     )
-    if new["last_sequence"] < required_high_water:
-        raise PeerTrustError("peer sequence high-water cannot move backward in a registry or below locally admitted state")
     if old["status"] == "revoked":
         if new["status"] != "revoked":
             raise PeerTrustError("a revoked peer identity cannot be reactivated")
+        if new["last_sequence"] < required_high_water:
+            raise PeerTrustError("revoked peer sequence high-water cannot move backward")
         immutable_fields = (
             "generation",
             "genesis_public_key_hex",
@@ -609,6 +610,8 @@ def _peer_state_continues(
         if any(old[name] != new[name] for name in immutable_fields):
             raise PeerTrustError("revoked peer identity is immutable")
         return
+    if new["last_sequence"] < required_high_water:
+        raise PeerTrustError("peer sequence high-water cannot move backward in a registry or below locally admitted state")
     if new["status"] == "revoked":
         if (
             old["generation"] != new["generation"]
