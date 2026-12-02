@@ -318,3 +318,21 @@ def test_import_rejects_string_where_realizer_capabilities_array_is_required() -
 
     with pytest.raises(ContractError, match="capabilities must be an array"):
         StructuralContribution.from_dict(document)
+
+
+def test_import_rejects_incomplete_source_identity_document() -> None:
+    item = contribution("peer-a", {"nodes": ["a"], "edges": []})
+    document = deepcopy(item.to_dict())
+    del document["receipt"]["source"]["locator"]
+
+    with pytest.raises(ContractError, match="missing fields"):
+        StructuralContribution.from_dict(document)
+
+
+def test_import_rejects_incomplete_peer_identity_document() -> None:
+    item = contribution("peer-a", {"nodes": ["a"], "edges": []})
+    document = deepcopy(item.to_dict())
+    del document["peer"]["metadata"]
+
+    with pytest.raises(ContractError, match="missing fields"):
+        StructuralContribution.from_dict(document)
