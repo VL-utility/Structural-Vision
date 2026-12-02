@@ -12,7 +12,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from .contracts import ContractError, canonical_bytes, canonical_digest, require_text
+from .contracts import ContractError, canonical_bytes, canonical_digest
+from .contracts.canonical import require_text
 from .exchange import MAX_STATE_BYTES, StructuralContribution
 
 PEER_TRUST_ANCHOR_SCHEMA = "structural-vision.peer-trust-anchor.v1"
