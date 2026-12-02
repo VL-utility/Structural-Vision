@@ -13,7 +13,7 @@ from typing import Any, Literal
 from . import __version__
 from .adapters import observe_payload
 from .engine import StructuralVision
-from .exchange import SharedStructuralState
+from .exchange import MAX_STATE_BYTES, MAX_STATE_CONTRIBUTIONS, SharedStructuralState
 
 ContentEncoding = Literal["utf-8", "base64"]
 Modality = Literal["auto", "bytes", "text", "html", "table", "json", "image"]
@@ -68,6 +68,8 @@ def capabilities() -> dict[str, Any]:
             "top_k": MAX_TOP_K,
             "latent_dimension": MAX_LATENT_DIMENSION,
             "source_label_characters": 256,
+            "shared_state_document_bytes": MAX_STATE_BYTES,
+            "shared_state_contributions": MAX_STATE_CONTRIBUTIONS,
         },
         "safety": {
             "reads_host_filesystem": False,
@@ -77,6 +79,9 @@ def capabilities() -> dict[str, Any]:
             "performs_external_network_access": False,
             "returns_raw_source_content": False,
             "http_remote_binding": False,
+            "shared_state_merge_is_stateless": True,
+            "shared_state_merge_persists": False,
+            "peer_identity_authenticated": False,
         },
         "epistemic_boundary": (
             "Latent vectors are deterministic feature-hash projections. "
@@ -217,9 +222,11 @@ def merge_structural_states(left_json: str, right_json: str) -> dict[str, Any]:
     left = SharedStructuralState.from_json(left_json)
     right = SharedStructuralState.from_json(right_json)
     merged = left.merge(right)
+    # Enforce the same serialized-size bound on the merged output as on imports.
+    merged_document = json.loads(merged.to_json())
     return {
         "schema": "structural-vision.exchange-merge-report.v1",
-        "state": merged.to_dict(),
+        "state": merged_document,
         "comparisons": [item.to_dict() for item in merged.comparisons],
         "unresolved_parents": list(merged.unresolved_parents),
     }
