@@ -3,6 +3,7 @@ from fractions import Fraction
 import hashlib
 import os
 import json
+import random
 import struct
 
 import pytest
@@ -548,6 +549,56 @@ def test_vl_core_native_policy_linear_matches_independent_python_verifier(
     assert metadata["native_library_sha256"] == native.library_sha256
     assert report.response.realizer.evidence_tier == "native"
     assert report.verifier.realizer_digest == native.spec.digest
+
+
+@pytest.mark.parametrize(
+    "policy",
+    [
+        BINARY32_FMA_ACCUMULATION,
+        BINARY32_SEPARATE_ACCUMULATION,
+        BINARY64_FMA_ACCUMULATION,
+        BINARY64_SEPARATE_ACCUMULATION,
+    ],
+)
+def test_vl_core_native_policy_linear_matches_seeded_finite_corpus(
+    native_vl_core_library, policy
+):
+    rng = random.Random(0x5EED_2026)
+    for case in range(6):
+        input_features = 7
+        output_features = 3
+
+        def finite_value():
+            mantissa = rng.uniform(-1.0, 1.0)
+            exponent = rng.randint(-8, 8)
+            return mantissa * (2.0 ** exponent)
+
+        input_values = tuple(finite_value() for _ in range(input_features))
+        weight_values = tuple(
+            finite_value() for _ in range(input_features * output_features)
+        )
+        bias_values = tuple(finite_value() for _ in range(output_features))
+        fixture = build_fixture(
+            policy,
+            input_values=input_values,
+            weight_values=weight_values,
+            bias_values=bias_values,
+        )
+        native = VLCoreNativePolicyLinearRealizer(
+            fixture["plan"], native_vl_core_library
+        )
+        verifier = PolicyLinearVerifier(fixture["plan"], native)
+        registry = RealizerRegistry()
+        registry.register(native, verifier=verifier)
+        report = registry.realize(fixture["request"])
+        reference = PolicyLinearRealizer(fixture["plan"]).execute(
+            fixture["request"]
+        )
+
+        assert report.response.output_payload["values_le_hex"] == (
+            reference.output_payload["values_le_hex"]
+        ), f"policy={policy.policy_id}, case={case}"
+        assert report.response.receipt.verify()
 
 
 def test_vl_core_native_policy_linear_preserves_fma_vs_separate_divergence(
