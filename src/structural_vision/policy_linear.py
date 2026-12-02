@@ -515,6 +515,9 @@ class PolicyLinearVerifier:
             raise ContractError("verifier plan must match the realizer plan")
         self.plan = plan
         self._realizer_spec = realizer.spec
+        self._realizer_library_sha256 = getattr(realizer, "library_sha256", None)
+        self._realizer_native_mode = getattr(realizer, "_mode", None)
+        self._realizer_native_abi = getattr(realizer, "_native_abi", None)
         self._spec = VerifierSpec(
             verifier_id="structural-vision.python-policy-linear-independent-verifier",
             revision="1",
@@ -634,6 +637,9 @@ class PolicyLinearVerifier:
                     response.realizer.evidence_tier != "native"
                     or response.realizer.realizer_id
                     != "the-virtual-layer.vl-core.policy-linear-f32-native"
+                    or library_digest != self._realizer_library_sha256
+                    or metadata.get("native_mode") != self._realizer_native_mode
+                    or metadata.get("native_abi_version") != self._realizer_native_abi
                     or type(library_digest) is not str
                     or len(library_digest) != 64
                     or any(ch not in "0123456789abcdef" for ch in library_digest)
