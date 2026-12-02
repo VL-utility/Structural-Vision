@@ -144,6 +144,16 @@ from .tensor_stream import (
     TensorWindowStream,
     assemble_tensor_windows,
 )
+from .binary_float import (
+    BFLOAT16,
+    IEEE_BINARY16,
+    IEEE_BINARY32,
+    BinaryFloatCodecRefused,
+    BinaryFloatFormat,
+    binary_bytes_to_fractions,
+    fraction_to_binary_bits,
+    fraction_to_binary_bytes,
+)
 from .f32_linear import (
     F32_LINEAR_OPERATION,
     F32_LINEAR_SEMANTICS,
@@ -209,6 +219,14 @@ from .realization import (
 )
 
 __all__ = [
+    "BFLOAT16",
+    "BinaryFloatCodecRefused",
+    "BinaryFloatFormat",
+    "IEEE_BINARY16",
+    "IEEE_BINARY32",
+    "binary_bytes_to_fractions",
+    "fraction_to_binary_bits",
+    "fraction_to_binary_bytes",
     "BytesAdapter",
     "BlobRef",
     "CacheIdentity",
