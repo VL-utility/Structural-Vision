@@ -45,6 +45,13 @@ def _mapping(value: Any, name: str) -> Mapping[str, Any]:
     return value
 
 
+
+def _array(value: Any, name: str) -> tuple[Any, ...]:
+    if not isinstance(value, list):
+        raise ContractError(f"{name} must be an array")
+    return tuple(value)
+
+
 def _schema(value: Mapping[str, Any], expected: str, name: str) -> None:
     if value.get("schema") != expected:
         raise ContractError(f"{name} schema must be {expected!r}")
@@ -217,11 +224,11 @@ def _intention_from_dict(document: Mapping[str, Any]) -> ObserverIntention:
         task=value["task"],
         observation=value["observation"],
         coordinate_domain=value["coordinate_domain"],
-        projection=tuple(value["projection"]),
-        action_alphabet=tuple(value["action_alphabet"]),
+        projection=_array(value["projection"], "projection"),
+        action_alphabet=_array(value["action_alphabet"], "action_alphabet"),
         horizon=value["horizon"],
         budget=_resource_from_dict(value["budget"]),
-        authority_requirements=tuple(value["authority_requirements"]),
+        authority_requirements=_array(value["authority_requirements"], "authority_requirements"),
     )
 
 
@@ -236,7 +243,7 @@ def _realizer_from_dict(document: Mapping[str, Any]) -> RealizerSpec:
     return RealizerSpec(
         realizer_id=value["realizer_id"],
         revision=value["revision"],
-        capabilities=tuple(value["capabilities"]),
+        capabilities=_array(value["capabilities"], "capabilities"),
         numerical_semantics=value["numerical_semantics"],
         evidence_tier=value["evidence_tier"],
     )
@@ -263,7 +270,7 @@ def _receipt_from_dict(document: Mapping[str, Any]) -> ObservationReceipt:
         status=EpistemicStatus(value["status"]),
         output_digest=value["output_digest"],
         evidence_scope=value["evidence_scope"],
-        witnesses=tuple(value["witnesses"]),
+        witnesses=_array(value["witnesses"], "witnesses"),
         resources=_resource_from_dict(value["resources"]),
         metadata=value["metadata"],
         receipt_digest=value["receipt_digest"],
@@ -438,7 +445,7 @@ class StructuralContribution:
             receipt=_receipt_from_dict(value["receipt"]),
             payload_schema=value["payload_schema"],
             payload=value["payload"],
-            parents=tuple(value["parents"]),
+            parents=_array(value["parents"], "parents"),
             contribution_digest=value["contribution_digest"],
         )
 
