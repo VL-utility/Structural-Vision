@@ -33,18 +33,21 @@ class AccumulationPolicy:
     initializes the accumulator before the first product.
     """
 
-    policy_id: str
     accumulator_format: BinaryFloatFormat | None
     product_mode: str
     reduction_order: str = "provided-order"
 
     def __post_init__(self) -> None:
-        if type(self.policy_id) is not str or not self.policy_id.strip():
-            raise ValueError("policy_id must be a non-empty string")
         if self.accumulator_format is not None and not isinstance(
             self.accumulator_format, BinaryFloatFormat
         ):
             raise TypeError("accumulator_format must be a BinaryFloatFormat or None")
+        if self.accumulator_format not in (None, IEEE_BINARY32, IEEE_BINARY64):
+            raise ValueError("only exact, binary32, and binary64 accumulation are declared")
+        if type(self.product_mode) is not str:
+            raise TypeError("product_mode must be a string")
+        if type(self.reduction_order) is not str:
+            raise TypeError("reduction_order must be a string")
         if self.reduction_order != "provided-order":
             raise ValueError("only the explicit provided-order reduction is supported")
         if self.accumulator_format is None:
@@ -55,29 +58,36 @@ class AccumulationPolicy:
                 "a floating accumulator requires product_mode='fused' or 'separate'"
             )
 
+    @property
+    def policy_id(self) -> str:
+        """Canonical versioned ID derived from the complete supported policy."""
+        if self.accumulator_format is None:
+            return "structural-vision.accumulation.exact-dyadic.input-order.v1"
+        format_name = self.accumulator_format.name
+        operation = "fma" if self.product_mode == "fused" else "separate"
+        return (
+            f"structural-vision.accumulation.{format_name}-{operation}."
+            "input-order.v1"
+        )
+
 
 EXACT_DYADIC_ACCUMULATION = AccumulationPolicy(
-    policy_id="structural-vision.accumulation.exact-dyadic.input-order.v1",
     accumulator_format=None,
     product_mode="exact",
 )
 BINARY32_FMA_ACCUMULATION = AccumulationPolicy(
-    policy_id="structural-vision.accumulation.binary32-fma.input-order.v1",
     accumulator_format=IEEE_BINARY32,
     product_mode="fused",
 )
 BINARY32_SEPARATE_ACCUMULATION = AccumulationPolicy(
-    policy_id="structural-vision.accumulation.binary32-separate.input-order.v1",
     accumulator_format=IEEE_BINARY32,
     product_mode="separate",
 )
 BINARY64_FMA_ACCUMULATION = AccumulationPolicy(
-    policy_id="structural-vision.accumulation.binary64-fma.input-order.v1",
     accumulator_format=IEEE_BINARY64,
     product_mode="fused",
 )
 BINARY64_SEPARATE_ACCUMULATION = AccumulationPolicy(
-    policy_id="structural-vision.accumulation.binary64-separate.input-order.v1",
     accumulator_format=IEEE_BINARY64,
     product_mode="separate",
 )
