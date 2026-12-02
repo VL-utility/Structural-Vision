@@ -184,7 +184,7 @@ Use VL-I as the model-domain research source and VL-64/E-CPU/The Virtual Layer a
 - [x] Add a bounded BF16 linear candidate with an independent exact-rational verifier and one final round-to-nearest-even BF16 output conversion. The candidate may be rejected when binary64 summation loses a term that changes the exact BF16 rounding decision.
 - [x] Add a separately versioned F16 linear candidate with independent exact-rational verification, binary16 round-to-nearest-even conversion, and an explicit rejection test for binary64 midpoint double-rounding.
 - [x] Consolidate binary16, bfloat16, and binary32 exact encoding/decoding into one immutable format-described codec, while retaining dtype-specific public wrappers and operator semantics.
-- [x] Add ordered exact-dyadic, binary32/binary64 fused, and binary32/binary64 separate dot-product accumulation policies, with a distinct bias initialization and output-conversion boundary.
+- [x] Add ordered exact-rational, binary32/binary64 fused, and binary32/binary64 separate dot-product accumulation policies, with a distinct bias initialization and output-conversion boundary.
 - [ ] Bind qualified accumulation policies to neural graph node semantics and independently compare selected policies against real framework/device kernels.
 - [ ] Add qualified numerical model realizers for additional dtypes and operators, with independent reference comparisons.
 - [x] Add typed recurrent, KV-cache, attention-cache, convolution, and hidden-intermediate state tensors as immutable CAS-page-backed snapshots.
