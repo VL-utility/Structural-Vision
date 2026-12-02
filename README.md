@@ -59,6 +59,8 @@ Structural Vision is the flagship for the shared mathematical, observational, me
 
 The [Ecosystem programme](docs/ecosystem/README.md) contains the [source inventory](docs/ecosystem/source-inventory.md), [unified architecture](docs/ecosystem/architecture.md), [consolidation roadmap](docs/ecosystem/roadmap.md), and the governing [composition decision](docs/ecosystem/decisions/0001-compose-by-contract.md).
 
+For MCP peers, the optional signed-contribution profile is documented in [Authenticated peer contributions](docs/peer-authentication.md); it builds on the [agent interoperability interface](docs/agent-interoperability.md).
+
 ## Design principles
 
 1. **Observe before interpreting.** Acquisition and structural description should be distinguishable from semantic conclusions.
