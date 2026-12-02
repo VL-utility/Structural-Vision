@@ -142,9 +142,8 @@ class PeerIdentity:
         _schema(value, cls.SCHEMA, "peer identity")
         _keys(
             value,
-            {"schema", "peer_id", "implementation", "revision"},
-            {"metadata"},
-            "peer identity",
+            {"schema", "peer_id", "implementation", "revision", "metadata"},
+            name="peer identity",
         )
         return cls(
             peer_id=value["peer_id"],
@@ -159,9 +158,11 @@ def _source_from_dict(document: Mapping[str, Any]) -> SourceRef:
     _schema(value, SourceRef.SCHEMA, "source reference")
     _keys(
         value,
-        {"schema", "source_id", "revision", "content_digest", "scope"},
-        {"locator", "provenance"},
-        "source reference",
+        {
+            "schema", "source_id", "revision", "content_digest",
+            "scope", "locator", "provenance",
+        },
+        name="source reference",
     )
     return SourceRef(
         source_id=value["source_id"],
