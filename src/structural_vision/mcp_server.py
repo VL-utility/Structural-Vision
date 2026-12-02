@@ -20,6 +20,7 @@ from .exchange import (
     SharedStructuralState,
 )
 from .peer_auth import PeerTrustAnchor, SignedContribution
+from .peer_trust import check_sequenced_contribution, inspect_peer_registry
 
 ContentEncoding = Literal["utf-8", "base64"]
 Modality = Literal["auto", "bytes", "text", "html", "table", "json", "image"]
@@ -64,6 +65,14 @@ def capabilities() -> dict[str, Any]:
                 "name": "sv_verify_signed_contribution",
                 "purpose": "Verify one Ed25519-signed contribution against an explicitly supplied external trust anchor.",
             },
+            {
+                "name": "sv_inspect_peer_registry",
+                "purpose": "Verify an authority-signed peer registry and inspect active/revoked peer policy.",
+            },
+            {
+                "name": "sv_check_sequenced_contribution",
+                "purpose": "Statelessly preflight a sequenced contribution against a signed peer registry; persistent replay admission remains a PeerTrustStore operation.",
+            },
         ],
         "resources": [
             {
@@ -96,6 +105,9 @@ def capabilities() -> dict[str, Any]:
             "signed_contribution_verification": "explicit Ed25519 trust-anchor input",
             "trust_registry_installed": False,
             "shared_state_merge_checks_signatures": False,
+            "peer_trust_registry_persisted_by_mcp": False,
+            "peer_sequence_replay_admission_persisted_by_mcp": False,
+            "peer_trust_preflight_is_stateless": True,
         },
         "epistemic_boundary": (
             "Latent vectors are deterministic feature-hash projections. "
@@ -281,6 +293,34 @@ def verify_signed_contribution(
     }
 
 
+def inspect_peer_registry_tool(
+    registry_json: str,
+    trusted_authority_id: str,
+    trusted_authority_public_key_hex: str,
+) -> dict[str, Any]:
+    """Verify a supplied registry against a caller-pinned authority; do not install it."""
+    return inspect_peer_registry(
+        registry_json,
+        trusted_authority_id=trusted_authority_id,
+        trusted_authority_public_key_hex=trusted_authority_public_key_hex,
+    )
+
+
+def check_sequenced_contribution_tool(
+    signed_contribution_json: str,
+    registry_json: str,
+    trusted_authority_id: str,
+    trusted_authority_public_key_hex: str,
+) -> dict[str, Any]:
+    """Check signer, policy, and key sequence floor without consuming replay state."""
+    return check_sequenced_contribution(
+        signed_contribution_json,
+        registry_json,
+        trusted_authority_id=trusted_authority_id,
+        trusted_authority_public_key_hex=trusted_authority_public_key_hex,
+    )
+
+
 def create_mcp_server() -> Any:
     """Create the optional MCP server without making it a core dependency."""
     try:
@@ -300,7 +340,10 @@ def create_mcp_server() -> Any:
             "caller-supplied content to sv_inspect_content. Verify signed "
             "contributions with sv_verify_signed_contribution using a trust "
             "anchor pinned outside the envelope. State compare/merge remains "
-            "signature-unaware. The source argument "
+            "signature-unaware. Use sv_inspect_peer_registry and "
+            "sv_check_sequenced_contribution for stateless trust preflight; "
+            "persistent replay admission must use a caller-configured "
+            "PeerTrustStore backed by PersistentStructuralMemory. The source argument "
             "is only a provenance label; this server does not open local paths. "
             "Prediction and attention outputs are heuristic inspection signals."
         ),
@@ -376,6 +419,43 @@ def create_mcp_server() -> Any:
         return verify_signed_contribution(
             signed_contribution_json,
             trust_anchor_json,
+        )
+
+
+    @server.tool()
+    def sv_inspect_peer_registry(
+        registry_json: str,
+        trusted_authority_id: str,
+        trusted_authority_public_key_hex: str,
+    ) -> dict[str, Any]:
+        """Verify a signed peer registry using an externally pinned authority key.
+
+        This tool is stateless: it does not install or persist trust policy.
+        """
+        return inspect_peer_registry_tool(
+            registry_json,
+            trusted_authority_id,
+            trusted_authority_public_key_hex,
+        )
+
+
+    @server.tool()
+    def sv_check_sequenced_contribution(
+        signed_contribution_json: str,
+        registry_json: str,
+        trusted_authority_id: str,
+        trusted_authority_public_key_hex: str,
+    ) -> dict[str, Any]:
+        """Preflight a sequenced signature and active peer grant against a registry.
+
+        This does not check the persistent sequence high-water or consume a
+        sequence. Use a caller-configured PeerTrustStore for actual admission.
+        """
+        return check_sequenced_contribution_tool(
+            signed_contribution_json,
+            registry_json,
+            trusted_authority_id,
+            trusted_authority_public_key_hex,
         )
 
 

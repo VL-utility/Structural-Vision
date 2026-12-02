@@ -338,8 +338,34 @@ class PeerSigningKey:
         )
         return raw.hex()
 
-    def _sign_message(self, message: bytes) -> str:
+    def sign_message(self, message: bytes) -> str:
+        """Sign exact bytes with this Ed25519 identity for domain-separated protocols."""
+        if type(message) is not bytes:
+            raise ContractError("Ed25519 signing message must be bytes")
         return self._private_key.sign(message).hex()
+
+    def _sign_message(self, message: bytes) -> str:
+        # Kept as a compatibility alias for the original contribution profile.
+        return self.sign_message(message)
+
+    def sign_sequenced(
+        self,
+        contribution: StructuralContribution,
+        *,
+        sequence: int,
+        key_generation: int = 1,
+        nonce: str | None = None,
+    ) -> Any:
+        """Create a replay-resistant sequenced envelope for PeerTrustStore admission."""
+        from .peer_trust import SequencedSignedContribution
+
+        return SequencedSignedContribution.create(
+            contribution,
+            signer=self,
+            sequence=sequence,
+            key_generation=key_generation,
+            nonce=nonce,
+        )
 
     def sign(
         self,

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/VL-utility/Structural-Vision/main/docs/sequenced-signed-contribution.schema.json",
+  "title": "Structural Vision sequenced signed contribution",
+  "description": "An Ed25519-signed contribution bound to a peer key generation and monotonic sequence. Replay admission requires the persistent PeerTrustStore.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "peer_id", "key_generation", "sequence", "nonce", "public_key_hex", "contribution_digest", "signature_scheme", "signing_digest", "signature_hex", "contribution"],
+  "properties": {
+    "schema": {"const": "structural-vision.sequenced-signed-contribution.v1"},
+    "peer_id": {"type": "string", "minLength": 1, "maxLength": 256},
+    "key_generation": {"type": "integer", "minimum": 1},
+    "sequence": {"type": "integer", "minimum": 1},
+    "nonce": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "public_key_hex": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "contribution_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "signature_scheme": {"const": "Ed25519"},
+    "signing_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "signature_hex": {"type": "string", "pattern": "^[0-9a-f]{128}$"},
+    "contribution": {
+      "$ref": "https://raw.githubusercontent.com/VL-utility/Structural-Vision/main/docs/shared-structural-state.schema.json#/$defs/contribution"
+    }
+  }
+}

@@ -61,6 +61,8 @@ The [Ecosystem programme](docs/ecosystem/README.md) contains the [source invento
 
 For MCP peers, the optional signed-contribution profile is documented in [Authenticated peer contributions](docs/peer-authentication.md); it builds on the [agent interoperability interface](docs/agent-interoperability.md).
 
+The peer trust lifecycle now adds authority-signed registry versions, dual-key rotation, terminal revocation, and replay-resistant sequence admission through [PeerTrustStore](docs/peer-authentication.md). Run the [multi-peer end-to-end example](examples/peer_trust_lifecycle.py) to exercise independent contributions, durable admission, key rotation, revocation, crash/restart restoration, and live MCP preflight.
+
 ## Design principles
 
 1. **Observe before interpreting.** Acquisition and structural description should be distinguishable from semantic conclusions.
