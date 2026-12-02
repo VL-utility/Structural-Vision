@@ -183,6 +183,7 @@ Use VL-I as the model-domain research source and VL-64/E-CPU/The Virtual Layer a
 - [x] Add row-tiled F32 linear execution: stream one bounded weight row at a time; candidate uses `math.fsum` over binary64 products, while the independent verifier computes exact dyadic-rational dot products and rounds once to binary32 ties-to-even.
 - [x] Add a bounded BF16 linear candidate with an independent exact-rational verifier and one final round-to-nearest-even BF16 output conversion. The candidate may be rejected when binary64 summation loses a term that changes the exact BF16 rounding decision.
 - [x] Add a separately versioned F16 linear candidate with independent exact-rational verification, binary16 round-to-nearest-even conversion, and an explicit rejection test for binary64 midpoint double-rounding.
+- [x] Consolidate binary16, bfloat16, and binary32 exact encoding/decoding into one immutable format-described codec, while retaining dtype-specific public wrappers and operator semantics.
 - [ ] Add qualified numerical model realizers for additional dtypes and operators, with independent reference comparisons.
 - [x] Add typed recurrent, KV-cache, attention-cache, convolution, and hidden-intermediate state tensors as immutable CAS-page-backed snapshots.
 - [x] Bind state payload, input-prefix identity, model/graph Ground, realizer receipt, position, parent snapshot, and immutable runtime cursor into the memory contract.
@@ -203,7 +204,7 @@ Use VL-I as the model-domain research source and VL-64/E-CPU/The Virtual Layer a
 
 **M6-B implementation:** `neural_graph.py`, `architecture_families.py`, `graph_evidence.py`, typed graph-lift receipt methods in `memory.py`, `tests/test_neural_graph.py`, `tests/test_architecture_families.py`, `tests/test_graph_evidence.py`, `docs/neural-graphs.md`, `examples/neural_graph.py`, and `examples/graph_lift_evidence.py`.
 
-**M6-C implementation:** `tensor_stream.py`, `f32_linear.py`, `bf16_linear.py`, `f16_linear.py`, `tests/test_tensor_stream.py`, `tests/test_f32_linear.py`, `tests/test_bf16_linear.py`, `tests/test_f16_linear.py`, `docs/tensor-streams.md`, `docs/f32-linear.md`, `docs/bf16-linear.md`, `docs/f16-linear.md`, `examples/f32_linear.py`, `examples/bf16_linear.py`, and `examples/f16_linear.py`. Both candidates stream row-major weight matrices; BF16 uses an exact-rational dot-product contract and a separately bounded candidate/verifier pair.
+**M6-C implementation:** `tensor_stream.py`, `binary_float.py`, `f32_linear.py`, `bf16_linear.py`, `f16_linear.py`, `tests/test_tensor_stream.py`, `tests/test_binary_float.py`, `tests/test_f32_linear.py`, `tests/test_bf16_linear.py`, `tests/test_f16_linear.py`, `docs/tensor-streams.md`, `docs/binary-float-codecs.md`, `docs/f32-linear.md`, `docs/bf16-linear.md`, `docs/f16-linear.md`, `examples/f32_linear.py`, `examples/bf16_linear.py`, and `examples/f16_linear.py`. Both candidates stream row-major weight matrices; BF16 uses an exact-rational dot-product contract and a separately bounded candidate/verifier pair.
 
 **M6-D implementation:** `model_state.py`, typed methods in `memory.py`, `tests/test_model_state.py`, `docs/model-state.md`, and `examples/model_state_roundtrip.py`. Snapshot v2 binds an immutable runtime cursor in addition to typed tensor pages, receipt, and causal parent lineage.
 
