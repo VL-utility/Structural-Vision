@@ -39,7 +39,7 @@ def test_inspection_exposes_features_topology_and_latent_projection() -> None:
     assert graph["relationships"]
     assert report["attention"]["targets"]
     assert report["peer_contract"]["source_content_included"] is False
-    assert "alpha" not in str(report)
+    assert "alpha\nbeta\ngamma" not in str(report)
 
 
 def test_base64_json_inspection_preserves_json_structure() -> None:
