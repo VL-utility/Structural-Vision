@@ -116,7 +116,21 @@ Two additional tools are available:
 
 Divergent interpretations are retained. The tools do not select a winner, perform majority voting, authenticate peer identities, or write durable memory. The exchange format, canonical digest rules, import validation, contribution limits, optional compare-and-swap persistence, and trust boundaries are specified in [Shared structural state](shared-structural-state.md).
 
-Peer identifiers are self-asserted labels. SHA-256 content digests prove integrity of the exchanged envelope, not the sender's identity or the truth of a claim. Production federation still requires signed contributions, authorization, revocation, replay protection, and independent verifier policy.
+Peer identifiers are self-asserted labels. SHA-256 content digests prove integrity of the exchanged envelope, not the sender's identity or the truth of a claim. Signed contributions are now available as an optional authentication layer; broader federation still requires authorization, revocation, replay protection, and independent verifier policy.
+
+### Signed peer contributions
+
+Install the optional Ed25519 implementation with:
+
+```bash
+python -m pip install -e ".[security]"
+```
+
+A peer can use **PeerSigningKey** to sign an immutable contribution. The receiver verifies the **SignedContribution** against a separately provisioned **PeerTrustAnchor**. The anchor binds the peer ID, exact public key, and key generation. Never copy the public key embedded in the envelope into the trust-anchor configuration: that would make self-assertion look like authentication.
+
+The MCP tool **sv_verify_signed_contribution** accepts a signed envelope and an explicit trust-anchor document. It performs a stateless cryptographic check. It does not install or remember trust policy, authorize an operation, persist the contribution, or certify payload correctness.
+
+Existing compare and merge tools remain signature-unaware. A client must verify contributions against its own pinned anchors before adding them to a workflow that requires authenticated peers. Key rotation, signed trust registries, revocation, replay/sequence admission, private-key storage, and authenticated remote transport are not yet implemented. See [Authenticated peer contributions](peer-authentication.md) for the wire contract and limitations.
 
 ## Interoperability roadmap
 

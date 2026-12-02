@@ -122,6 +122,14 @@ pytest
 
 The core package has no mandatory third-party runtime dependencies.
 
+For authenticated peer-contribution signatures:
+
+```bash
+python -m pip install -e ".[security]"
+```
+
+Ed25519 support is optional; the observation and exchange core remains dependency-light.
+
 Compare the batch and incremental paths with a synthetic workload:
 
 ```bash
