@@ -166,6 +166,17 @@ from .bf16_linear import (
     fraction_to_bf16_bits,
     fraction_to_bf16_bytes,
 )
+from .f16_linear import (
+    F16_LINEAR_OPERATION,
+    F16_LINEAR_SEMANTICS,
+    F16LinearPlan,
+    F16LinearRealizationError,
+    F16LinearRealizer,
+    F16LinearRefused,
+    F16LinearVerifier,
+    fraction_to_f16_bits,
+    fraction_to_f16_bytes,
+)
 from .streaming import LatencyBreakdown, OnlineObserver, StreamRoute, StreamStep
 from .vlcore import (
     MAX_RULE90_CELLS,
@@ -354,6 +365,15 @@ __all__ = [
     "BF16LinearVerifier",
     "fraction_to_bf16_bits",
     "fraction_to_bf16_bytes",
+    "F16_LINEAR_OPERATION",
+    "F16_LINEAR_SEMANTICS",
+    "F16LinearPlan",
+    "F16LinearRealizationError",
+    "F16LinearRealizer",
+    "F16LinearRefused",
+    "F16LinearVerifier",
+    "fraction_to_f16_bits",
+    "fraction_to_f16_bytes",
     "TENSOR_STREAM_SCHEMA",
     "TensorStreamRefused",
     "TensorWindowStream",
