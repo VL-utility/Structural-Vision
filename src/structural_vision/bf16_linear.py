@@ -85,6 +85,7 @@ def _decode_bf16_fractions(raw: bytes) -> tuple[Fraction, ...]:
         raw, BFLOAT16, error_type=BF16LinearRefused
     )
 
+
 @dataclass(frozen=True, slots=True)
 class BF16LinearPlan:
     """A graph node plus the complete observed tensor streams it consumes."""
