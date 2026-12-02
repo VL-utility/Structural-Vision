@@ -440,6 +440,8 @@ class ContributionComparison:
     relation: str
     contribution_digests: tuple[str, ...]
     peer_ids: tuple[str, ...]
+    representation_digests: tuple[str, ...]
+    realizer_digests: tuple[str, ...]
     output_digests: tuple[str, ...]
     epistemic_statuses: tuple[str, ...]
 
@@ -456,6 +458,8 @@ class ContributionComparison:
             "relation": self.relation,
             "contribution_digests": list(self.contribution_digests),
             "peer_ids": list(self.peer_ids),
+            "representation_digests": list(self.representation_digests),
+            "realizer_digests": list(self.realizer_digests),
             "output_digests": list(self.output_digests),
             "epistemic_statuses": list(self.epistemic_statuses),
         }
@@ -543,12 +547,15 @@ class SharedStructuralState:
         results: list[ContributionComparison] = []
         for key, group in sorted(groups.items()):
             output_digests = tuple(sorted({item.receipt.output_digest for item in group}))
+            peer_ids = tuple(sorted({item.peer.peer_id for item in group}))
             if len(group) == 1:
                 relation = "single"
-            elif len(output_digests) == 1:
-                relation = "agreement"
-            else:
+            elif len(output_digests) > 1:
                 relation = "divergence"
+            elif len(peer_ids) == 1:
+                relation = "repeat"
+            else:
+                relation = "agreement"
             results.append(
                 ContributionComparison(
                     ground_digest=key[0],
@@ -560,7 +567,13 @@ class SharedStructuralState:
                     contribution_digests=tuple(
                         sorted(item.contribution_digest for item in group)
                     ),
-                    peer_ids=tuple(sorted(item.peer.peer_id for item in group)),
+                    peer_ids=peer_ids,
+                    representation_digests=tuple(sorted({
+                        item.receipt.representation.digest for item in group
+                    })),
+                    realizer_digests=tuple(sorted({
+                        item.receipt.realizer.digest for item in group
+                    })),
                     output_digests=output_digests,
                     epistemic_statuses=tuple(
                         sorted({item.receipt.status.value for item in group})
