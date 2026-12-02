@@ -184,15 +184,15 @@ def inspect_content(
 
 
 def create_mcp_server(*, host: str = "127.0.0.1", port: int = 8000) -> Any:
-    """Create the optional FastMCP server without making it a core dependency."""
+    """Create the optional MCP server without making it a core dependency."""
     try:
-        from mcp.server.fastmcp import FastMCP
+        from mcp.server import MCPServer
     except ImportError as exc:
         raise RuntimeError(
             'MCP support is optional. Install it with: pip install "structural-vision[agents]"'
         ) from exc
 
-    server = FastMCP(
+    server = MCPServer(
         "Structural Vision",
         instructions=(
             "Structural Vision is a read-only structural observer. Call "
@@ -201,8 +201,6 @@ def create_mcp_server(*, host: str = "127.0.0.1", port: int = 8000) -> Any:
             "is only a provenance label; this server does not open local paths. "
             "Prediction and attention outputs are heuristic inspection signals."
         ),
-        host=host,
-        port=port,
     )
 
     @server.tool()
@@ -265,4 +263,7 @@ def run_mcp_server(
         )
 
     server = create_mcp_server(host=host, port=port)
-    server.run(transport=transport)
+    if transport == "stdio":
+        server.run()
+    else:
+        server.run(transport="streamable-http", host=host, port=port)
