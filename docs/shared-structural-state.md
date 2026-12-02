@@ -73,7 +73,8 @@ Current admission bounds are:
 
 - 1 MiB per contribution payload;
 - 8 MiB per serialized shared-state document;
-- 4,096 contributions per state.
+- 4,096 contributions per state;
+- 64 levels of JSON nesting.
 
 Duplicate JSON object keys and non-finite numeric constants are rejected.
 
