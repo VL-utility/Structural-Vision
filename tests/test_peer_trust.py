@@ -316,6 +316,15 @@ def test_two_peers_diverge_then_rotate_revoke_and_survive_memory_restart(tmp_pat
     admitted_a2 = store.admit_signed_contribution(signed_a2, now_epoch_ms=now + 202)
     assert admitted_a2.receipt.key_generation == 2
     assert store.sequence_high_water("peer-a", now_epoch_ms=now + 203) == 2
+    peer_a_v2_current = build_peer_trust_record(
+        peer_id="peer-a",
+        generation=peer_a_v2["generation"],
+        genesis_public_key_hex=peer_a_v2["genesis_public_key_hex"],
+        public_key_hex=peer_a_v2["public_key_hex"],
+        grants=peer_a_v2["grants"],
+        transition_chain=peer_a_v2["transition_chain"],
+        last_sequence=2,
+    )
 
     # The retiring key cannot submit after the registry has advanced.
     stale_key_submission = peer_a_key.sign_sequenced(
@@ -339,7 +348,7 @@ def test_two_peers_diverge_then_rotate_revoke_and_survive_memory_restart(tmp_pat
     )
     registry_v3 = _registry(
         authority,
-        [peer_a_v2, peer_b_revoked],
+        [peer_a_v2_current, peer_b_revoked],
         version=3,
         previous=registry_v2["registry_digest"],
         issued=now + 400,
@@ -354,7 +363,7 @@ def test_two_peers_diverge_then_rotate_revoke_and_survive_memory_restart(tmp_pat
     reactivated_peer_b = _pin("peer-b", peer_b_key)
     registry_v4 = _registry(
         authority,
-        [peer_a_v2, reactivated_peer_b],
+        [peer_a_v2_current, reactivated_peer_b],
         version=4,
         previous=registry_v3["registry_digest"],
         issued=now + 500,

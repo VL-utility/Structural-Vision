@@ -253,6 +253,15 @@ def main() -> None:
         )
         admitted_a2 = trust.admit_signed_contribution(signed_a2, now_epoch_ms=now + 202)
         print("Key rotation admitted generation:", admitted_a2.receipt.key_generation)
+        peer_a_v2_current = build_peer_trust_record(
+            peer_id="demo-peer-a",
+            generation=peer_a_v2["generation"],
+            genesis_public_key_hex=peer_a_v2["genesis_public_key_hex"],
+            public_key_hex=peer_a_v2["public_key_hex"],
+            grants=peer_a_v2["grants"],
+            transition_chain=peer_a_v2["transition_chain"],
+            last_sequence=2,
+        )
 
         # Revocation is explicit and terminal for the peer ID.
         peer_b_revoked = build_peer_trust_record(
@@ -267,7 +276,7 @@ def main() -> None:
         )
         registry_v3 = make_registry(
             authority,
-            [peer_a_v2, peer_b_revoked],
+            [peer_a_v2_current, peer_b_revoked],
             version=3,
             previous=registry_v2["registry_digest"],
             issued=now + 400,
