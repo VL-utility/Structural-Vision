@@ -1,6 +1,6 @@
 # Exact binary floating-point codecs
 
-Structural Vision uses one small, exact codec for the finite binary formats required by its numerical operators. The codec centralizes representation arithmetic; it does **not** merge the operator contracts or the candidate implementations.
+Structural Vision uses one small, exact codec for finite binary formats required by its numerical operators and reference accumulators. The codec centralizes representation arithmetic; it does **not** merge operator contracts, accumulation policies, or candidate implementations.
 
 ## Format descriptors
 
@@ -9,8 +9,9 @@ Structural Vision uses one small, exact codec for the finite binary formats requ
 | `IEEE_BINARY16` | 16 | 5 | 10 | 15 | -14 | `2^-24` |
 | `BFLOAT16` | 16 | 8 | 7 | 127 | -126 | `2^-133` |
 | `IEEE_BINARY32` | 32 | 8 | 23 | 127 | -126 | `2^-149` |
+| `IEEE_BINARY64` | 64 | 11 | 52 | 1023 | -1022 | `2^-1074` |
 
-Each `BinaryFloatFormat` is an immutable description of the sign, exponent, and fraction fields. Format-specific limits are derived from those declared fields rather than duplicated in each linear operator.
+Each `BinaryFloatFormat` is an immutable description of the sign, exponent, and fraction fields. Format-specific limits are derived from those declared fields rather than duplicated in each linear operator. Binary64 is available as a wider reference accumulator; its addition and FMA transitions are defined separately in [accumulation policies](accumulation-policies.md).
 
 ## Canonical codec contract
 
