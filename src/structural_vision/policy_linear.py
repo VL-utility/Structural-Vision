@@ -646,7 +646,7 @@ class PolicyLinearVerifier:
                     or metadata.get("native_symbol") != "vl_policy_linear_f32"
                     or metadata.get("native_abi_version") != 1
                     or metadata.get("native_mode") != expected_mode
-                    or not response.realizer.revision.endswith(library_digest[:16])
+                    or not response.realizer.revision.endswith(library_digest)
                 ):
                     return False
             else:
