@@ -1,0 +1,248 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/VL-utility/Structural-Vision/blob/main/docs/shared-structural-state.schema.json",
+  "title": "Structural Vision Shared Structural State v1",
+  "description": "Portable immutable exchange snapshot for peer contributions tied to one exact SourceRef. PeerIdentity is self-asserted and is not authentication.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "subject", "contributions", "state_digest"],
+  "properties": {
+    "schema": {
+      "const": "structural-vision.shared-structural-state.v1"
+    },
+    "subject": {
+      "$ref": "#/$defs/sourceRef"
+    },
+    "contributions": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": {
+        "$ref": "#/$defs/contribution"
+      }
+    },
+    "state_digest": {
+      "$ref": "#/$defs/digest"
+    }
+  },
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "nonEmptyString": {
+      "type": "string",
+      "minLength": 1
+    },
+    "jsonValue": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "boolean" },
+        { "type": "integer" },
+        { "type": "number" },
+        { "type": "string" },
+        {
+          "type": "array",
+          "items": { "$ref": "#/$defs/jsonValue" }
+        },
+        {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/jsonValue" }
+        }
+      ]
+    },
+    "jsonObject": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/jsonValue" }
+    },
+    "sourceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema", "source_id", "revision", "content_digest",
+        "scope", "locator", "provenance"
+      ],
+      "properties": {
+        "schema": { "const": "structural-vision.source-ref.v1" },
+        "source_id": { "$ref": "#/$defs/nonEmptyString" },
+        "revision": { "$ref": "#/$defs/nonEmptyString" },
+        "content_digest": { "$ref": "#/$defs/digest" },
+        "scope": {
+          "enum": [
+            "complete-inline-bytes",
+            "complete-object",
+            "verified-range",
+            "observed-range",
+            "partial-capture",
+            "synthetic-fixture"
+          ]
+        },
+        "locator": { "$ref": "#/$defs/jsonObject" },
+        "provenance": { "$ref": "#/$defs/jsonObject" }
+      }
+    },
+    "representationRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "representation_id", "revision", "content_digest"],
+      "properties": {
+        "schema": { "const": "structural-vision.representation-ref.v1" },
+        "representation_id": { "$ref": "#/$defs/nonEmptyString" },
+        "revision": { "$ref": "#/$defs/nonEmptyString" },
+        "content_digest": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "groundRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ground_id", "revision", "spec_digest"],
+      "properties": {
+        "schema": { "const": "structural-vision.ground-ref.v1" },
+        "ground_id": { "$ref": "#/$defs/nonEmptyString" },
+        "revision": { "$ref": "#/$defs/nonEmptyString" },
+        "spec_digest": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "resourceVector": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "latency_ns", "compute_ops", "memory_bytes", "bytes_read",
+        "communication_bytes", "verification_ops", "recovery_ops"
+      ],
+      "properties": {
+        "latency_ns": { "type": "integer", "minimum": 0 },
+        "compute_ops": { "type": "integer", "minimum": 0 },
+        "memory_bytes": { "type": "integer", "minimum": 0 },
+        "bytes_read": { "type": "integer", "minimum": 0 },
+        "communication_bytes": { "type": "integer", "minimum": 0 },
+        "verification_ops": { "type": "integer", "minimum": 0 },
+        "recovery_ops": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "observerIntention": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema", "ground", "subject", "task", "observation",
+        "coordinate_domain", "projection", "action_alphabet",
+        "horizon", "budget", "authority_requirements"
+      ],
+      "properties": {
+        "schema": { "const": "structural-vision.observer-intention.v1" },
+        "ground": { "$ref": "#/$defs/groundRef" },
+        "subject": { "$ref": "#/$defs/sourceRef" },
+        "task": { "$ref": "#/$defs/nonEmptyString" },
+        "observation": { "$ref": "#/$defs/jsonObject" },
+        "coordinate_domain": { "$ref": "#/$defs/nonEmptyString" },
+        "projection": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/nonEmptyString" }
+        },
+        "action_alphabet": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/nonEmptyString" }
+        },
+        "horizon": {
+          "oneOf": [
+            { "type": "integer", "minimum": 0 },
+            { "type": "null" }
+          ]
+        },
+        "budget": { "$ref": "#/$defs/resourceVector" },
+        "authority_requirements": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/nonEmptyString" }
+        }
+      }
+    },
+    "realizerSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema", "realizer_id", "revision", "capabilities",
+        "numerical_semantics", "evidence_tier"
+      ],
+      "properties": {
+        "schema": { "const": "structural-vision.realizer-spec.v1" },
+        "realizer_id": { "$ref": "#/$defs/nonEmptyString" },
+        "revision": { "$ref": "#/$defs/nonEmptyString" },
+        "capabilities": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/nonEmptyString" }
+        },
+        "numerical_semantics": { "$ref": "#/$defs/nonEmptyString" },
+        "evidence_tier": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "observationReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema", "source", "representation", "ground", "intention",
+        "realizer", "status", "output_digest", "evidence_scope",
+        "witnesses", "resources", "metadata", "receipt_digest"
+      ],
+      "properties": {
+        "schema": { "const": "structural-vision.observation-receipt.v1" },
+        "source": { "$ref": "#/$defs/sourceRef" },
+        "representation": { "$ref": "#/$defs/representationRef" },
+        "ground": { "$ref": "#/$defs/groundRef" },
+        "intention": { "$ref": "#/$defs/observerIntention" },
+        "realizer": { "$ref": "#/$defs/realizerSpec" },
+        "status": {
+          "enum": [
+            "exact", "bounded", "heuristic", "indeterminate",
+            "unknown", "refused", "failed"
+          ]
+        },
+        "output_digest": { "$ref": "#/$defs/digest" },
+        "evidence_scope": { "$ref": "#/$defs/nonEmptyString" },
+        "witnesses": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/digest" }
+        },
+        "resources": { "$ref": "#/$defs/resourceVector" },
+        "metadata": { "$ref": "#/$defs/jsonObject" },
+        "receipt_digest": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "peerIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "peer_id", "implementation", "revision", "metadata"],
+      "properties": {
+        "schema": { "const": "structural-vision.peer-identity.v1" },
+        "peer_id": { "$ref": "#/$defs/nonEmptyString" },
+        "implementation": { "$ref": "#/$defs/nonEmptyString" },
+        "revision": { "$ref": "#/$defs/nonEmptyString" },
+        "metadata": { "$ref": "#/$defs/jsonObject" }
+      }
+    },
+    "contribution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema", "peer", "receipt", "payload_schema",
+        "payload", "parents", "contribution_digest"
+      ],
+      "properties": {
+        "schema": { "const": "structural-vision.structural-contribution.v1" },
+        "peer": { "$ref": "#/$defs/peerIdentity" },
+        "receipt": { "$ref": "#/$defs/observationReceipt" },
+        "payload_schema": { "$ref": "#/$defs/nonEmptyString" },
+        "payload": { "$ref": "#/$defs/jsonObject" },
+        "parents": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/digest" }
+        },
+        "contribution_digest": { "$ref": "#/$defs/digest" }
+      }
+    }
+  }
+}

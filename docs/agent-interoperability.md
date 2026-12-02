@@ -105,14 +105,27 @@ The first MCP surface is read-only:
 
 This transport connection does not make a peer trusted. Returned observations remain claims produced by the selected adapter and observer. The existing SourceRef, Ground, ObserverIntention, RealizerSpec, ResourceVector, ObservationReceipt, and independent verifier contracts remain the stronger path for evidence-bearing operations. Receipt content integrity must not be confused with a cryptographic signature or execution authorization.
 
+## Shared structural state
+
+Peers can now exchange immutable contribution envelopes and combine them into a portable shared state. The exchange contract binds each contribution to one exact SourceRef, Ground, ObserverIntention, representation schema/revision, and ObservationReceipt.
+
+Two additional tools are available:
+
+- sv_compare_structural_state compares contributions and reports single, repeat, agreement, or divergence groups.
+- sv_merge_structural_state performs a deterministic, idempotent union of two snapshots for the same SourceRef.
+
+Divergent interpretations are retained. The tools do not select a winner, perform majority voting, authenticate peer identities, or write durable memory. The exchange format, canonical digest rules, import validation, contribution limits, optional compare-and-swap persistence, and trust boundaries are specified in [Shared structural state](shared-structural-state.md).
+
+Peer identifiers are self-asserted labels. SHA-256 content digests prove integrity of the exchanged envelope, not the sender's identity or the truth of a claim. Production federation still requires signed contributions, authorization, revocation, replay protection, and independent verifier policy.
+
 ## Interoperability roadmap
 
-The MCP bridge is an adapter over the canonical Structural Vision contracts, not a second domain model. The next surfaces should be added incrementally and tested against the same contracts:
+The MCP bridge is an adapter over the canonical Structural Vision contracts, not a second domain model. The first read-only inspection and stateless shared-state comparison/merge surfaces are implemented. The next surfaces should be added incrementally and tested against the same contracts:
 
-1. Read-only access to content-addressed Ground and receipt metadata, with explicit scope and redaction.
+1. Read-only access to content-addressed Ground and receipt resources, with explicit scope and redaction.
 2. Intention-scoped finite observer operations that return their existing receipts and distinguishing witnesses.
-3. Persistent memory operations behind separate, explicit capabilities, compare-and-swap revisions, and caller authority.
+3. Explicitly authorized persistent memory operations using compare-and-swap revisions and caller-selected namespaces.
 4. Realizer discovery and execution only when a peer can provide a bounded intention and the registered independent verifier is available.
-5. Authenticated remote transport and policy controls before any network-reachable deployment.
+5. Authenticated remote transport, signed peer identity, authorization, revocation, and replay protection before any network-reachable deployment.
 
 The goal is for agents implemented in different languages and hosted by different providers to exchange source identities, structural observations, intentions, resource costs, and verifiable evidence without requiring shared process memory or implementation internals.

@@ -13,6 +13,12 @@ from typing import Any, Literal
 from . import __version__
 from .adapters import observe_payload
 from .engine import StructuralVision
+from .exchange import (
+    MAX_CONTRIBUTION_BYTES,
+    MAX_STATE_BYTES,
+    MAX_STATE_CONTRIBUTIONS,
+    SharedStructuralState,
+)
 
 ContentEncoding = Literal["utf-8", "base64"]
 Modality = Literal["auto", "bytes", "text", "html", "table", "json", "image"]
@@ -45,6 +51,14 @@ def capabilities() -> dict[str, Any]:
                     "latent projections, predictions, and attention targets."
                 ),
             },
+            {
+                "name": "sv_compare_structural_state",
+                "purpose": "Compare peer contributions while preserving divergent interpretations.",
+            },
+            {
+                "name": "sv_merge_structural_state",
+                "purpose": "Deterministically merge two portable contribution snapshots without persistence.",
+            },
         ],
         "resources": [
             {
@@ -59,6 +73,9 @@ def capabilities() -> dict[str, Any]:
             "top_k": MAX_TOP_K,
             "latent_dimension": MAX_LATENT_DIMENSION,
             "source_label_characters": 256,
+            "contribution_payload_bytes": MAX_CONTRIBUTION_BYTES,
+            "shared_state_document_bytes": MAX_STATE_BYTES,
+            "shared_state_contributions": MAX_STATE_CONTRIBUTIONS,
         },
         "safety": {
             "reads_host_filesystem": False,
@@ -68,6 +85,9 @@ def capabilities() -> dict[str, Any]:
             "performs_external_network_access": False,
             "returns_raw_source_content": False,
             "http_remote_binding": False,
+            "shared_state_merge_is_stateless": True,
+            "shared_state_merge_persists": False,
+            "peer_identity_authenticated": False,
         },
         "epistemic_boundary": (
             "Latent vectors are deterministic feature-hash projections. "
@@ -185,6 +205,39 @@ def inspect_content(
     return report
 
 
+
+def compare_structural_state(state_json: str) -> dict[str, Any]:
+    """Return task-scoped agreement and divergence without majority voting."""
+    state = SharedStructuralState.from_json(state_json)
+    return {
+        "schema": "structural-vision.exchange-comparison-report.v1",
+        "subject_digest": state.subject.digest,
+        "state_digest": state.state_digest,
+        "contribution_count": len(state.contributions),
+        "comparisons": [item.to_dict() for item in state.comparisons],
+        "unresolved_parents": list(state.unresolved_parents),
+        "trust_boundary": (
+            "Peer identifiers are self-asserted. Content digests verify integrity, "
+            "not peer identity, authorship, or the truth of a contribution."
+        ),
+    }
+
+
+def merge_structural_states(left_json: str, right_json: str) -> dict[str, Any]:
+    """Return the deterministic union of two same-subject exchange snapshots."""
+    left = SharedStructuralState.from_json(left_json)
+    right = SharedStructuralState.from_json(right_json)
+    merged = left.merge(right)
+    # Enforce the same serialized-size bound on the merged output as on imports.
+    merged_document = json.loads(merged.to_json())
+    return {
+        "schema": "structural-vision.exchange-merge-report.v1",
+        "state": merged_document,
+        "comparisons": [item.to_dict() for item in merged.comparisons],
+        "unresolved_parents": list(merged.unresolved_parents),
+    }
+
+
 def create_mcp_server() -> Any:
     """Create the optional MCP server without making it a core dependency."""
     try:
@@ -237,6 +290,31 @@ def create_mcp_server() -> Any:
             top_k=top_k,
             latent_dim=latent_dim,
         )
+
+
+    @server.tool()
+    def sv_compare_structural_state(state_json: str) -> dict[str, Any]:
+        """Compare a portable shared state and report agreement or divergence.
+
+        Interpretations are compared only within a matching Ground, intention,
+        representation schema/revision, and payload schema. The tool never
+        selects a winner or writes the state to storage.
+        """
+        return compare_structural_state(state_json)
+
+    @server.tool()
+    def sv_merge_structural_state(
+        left_state_json: str,
+        right_state_json: str,
+    ) -> dict[str, Any]:
+        """Merge two portable state snapshots for the exact same SourceRef.
+
+        The merge is deterministic, idempotent, and stateless. Different peer
+        contributions are retained, including conflicting outputs. No memory
+        authority or persistence is activated by this operation.
+        """
+        return merge_structural_states(left_state_json, right_state_json)
+
 
     @server.resource(
         "structural-vision://capabilities",
