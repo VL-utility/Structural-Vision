@@ -183,7 +183,7 @@ def inspect_content(
     return report
 
 
-def create_mcp_server(*, host: str = "127.0.0.1", port: int = 8000) -> Any:
+def create_mcp_server() -> Any:
     """Create the optional MCP server without making it a core dependency."""
     try:
         from mcp.server import MCPServer
@@ -194,6 +194,8 @@ def create_mcp_server(*, host: str = "127.0.0.1", port: int = 8000) -> Any:
 
     server = MCPServer(
         "Structural Vision",
+        title="Structural Vision",
+        description="A source-linked structural observer for independent agent peers.",
         instructions=(
             "Structural Vision is a read-only structural observer. Call "
             "sv_capabilities first to inspect limits and semantics, then pass "
@@ -201,6 +203,7 @@ def create_mcp_server(*, host: str = "127.0.0.1", port: int = 8000) -> Any:
             "is only a provenance label; this server does not open local paths. "
             "Prediction and attention outputs are heuristic inspection signals."
         ),
+        version=__version__,
     )
 
     @server.tool()
@@ -262,7 +265,7 @@ def run_mcp_server(
             "remote exposure requires an authenticated deployment"
         )
 
-    server = create_mcp_server(host=host, port=port)
+    server = create_mcp_server()
     if transport == "stdio":
         server.run()
     else:
