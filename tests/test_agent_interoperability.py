@@ -18,6 +18,9 @@ def test_capabilities_are_versioned_and_read_only() -> None:
     assert manifest["interface"] == "read-only"
     assert manifest["safety"]["reads_host_filesystem"] is False
     assert manifest["safety"]["persists_observations"] is False
+    assert manifest["safety"]["shared_state_merge_is_stateless"] is True
+    assert manifest["safety"]["shared_state_merge_persists"] is False
+    assert manifest["limits"]["shared_state_document_bytes"] > 0
     assert "sv_inspect_content" in {tool["name"] for tool in manifest["tools"]}
 
 
