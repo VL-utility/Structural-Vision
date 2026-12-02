@@ -242,3 +242,31 @@ def test_shared_state_can_use_explicit_memory_authority_with_cas_revision() -> N
     memory = MemoryStub()
     assert state.persist(memory, "shared/subject", expected_revision=0) == 1
     assert SharedStructuralState.restore(memory, "shared/subject") == state
+
+
+def test_shared_state_persists_and_restores_across_memory_restart(tmp_path) -> None:
+    from structural_vision import MemoryConflict, PersistentStructuralMemory
+
+    source, *_ = fixture_contracts()
+    first = SharedStructuralState.empty(source).add(
+        contribution("peer-a", {"nodes": ["a"], "edges": []})
+    )
+    second = first.add(
+        contribution("peer-b", {"nodes": ["b"], "edges": []})
+    )
+    root = tmp_path / "shared-state-memory"
+    key = "federation/subjects/shared-subject"
+
+    memory = PersistentStructuralMemory(root)
+    revision_one = first.persist(memory, key, expected_revision=0)
+    assert revision_one.revision == 1
+    memory.checkpoint()
+    revision_two = second.persist(memory, key, expected_revision=1)
+    assert revision_two.revision == 2
+
+    with pytest.raises(MemoryConflict):
+        first.persist(memory, key, expected_revision=1)
+
+    reopened = PersistentStructuralMemory(root)
+    assert SharedStructuralState.restore(reopened, key, revision=1) == first
+    assert SharedStructuralState.restore(reopened, key) == second
