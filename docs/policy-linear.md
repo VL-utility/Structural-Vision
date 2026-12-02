@@ -74,6 +74,8 @@ The candidate and verifier are separate implementations of the policy iteration.
 The complete executable fixture is in
 `examples/policy_linear.py`. It constructs a pinned ModelGround header,
 observed tensor streams, a graph node with an FMA policy binding, an
-ObserverIntention, and a RealizerRegistry with the independent verifier. The
-example prints the selected policy, decoded output vector, receipt integrity,
-and the explicit `reference-only` runtime qualification.
+ObserverIntention, and a RealizerRegistry with the independent verifier. By
+default it uses the Python reference executor. Set `VL_CORE_LIBRARY` to a built
+`vl-core` shared-library path to select the native scalar CPU backend; the same
+independent verifier is used in either case. The example prints the selected
+policy, decoded output vector, receipt integrity, and runtime qualification.
