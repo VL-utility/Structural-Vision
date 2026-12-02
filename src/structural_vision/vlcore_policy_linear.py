@@ -130,7 +130,7 @@ class VLCoreNativePolicyLinearRealizer(PolicyLinearRealizer):
             realizer_id=self.REALIZER_ID,
             revision=(
                 f"{self.CRATE_VERSION}-abi{self._native_abi}-"
-                f"{self.library_sha256[:16]}"
+                f"{self.library_sha256}"
             ),
             capabilities=(POLICY_LINEAR_OPERATION,),
             numerical_semantics=plan.policy.policy_id,
