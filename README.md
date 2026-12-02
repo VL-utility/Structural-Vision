@@ -219,7 +219,7 @@ python -m pip install -e ".[agents]"
 python -m structural_vision mcp
 ```
 
-The peer interface exposes capability discovery and bounded structural inspection. It returns source-linked observation units, numeric features, relationships, deterministic latent projections, predictions, and attention targets. It does not open local paths, persist data, or execute realizers. See [Agent interoperability](docs/agent-interoperability.md) for client configuration, request semantics, limits, and the remote-transport security boundary.
+The peer interface exposes capability discovery and bounded structural inspection. It returns source-linked observation units, numeric features, relationships, deterministic latent projections, predictions, and attention targets. It does not open local paths, persist data, or execute realizers. See [Agent interoperability](docs/agent-interoperability.md) for client configuration, request semantics, limits, and the remote-transport security boundary. See [Shared structural state](docs/shared-structural-state.md) for portable peer contributions, deterministic merge, divergence handling, and explicit memory persistence.
 
 For image inspection, install `.[agents,image]`. The optional MCP SDK is not required by the core package.
 
