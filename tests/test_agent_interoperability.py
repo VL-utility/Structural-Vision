@@ -125,6 +125,8 @@ def test_mcp_peer_can_discover_and_call_inspection_tool() -> None:
     names, result = asyncio.run(exercise_peer())
     assert "sv_capabilities" in names
     assert "sv_inspect_content" in names
+    assert "sv_compare_structural_state" in names
+    assert "sv_merge_structural_state" in names
     assert result.is_error is False
     assert result.structured_content["peer_contract"]["schema"] == PROTOCOL_CONTRACT
     assert result.structured_content["structural_graph"]["unit_count"] == 3
