@@ -13,6 +13,14 @@ from structural_vision.accumulation import (
     accumulate_dot_products,
 )
 from structural_vision.binary_float import IEEE_BINARY32, fraction_to_binary_bits
+from structural_vision.accumulation import (
+    ACCUMULATION_BINDING_SCHEMA,
+    bind_accumulation_policy,
+    verify_accumulation_policy_binding,
+)
+from structural_vision.contracts import canonical_digest
+from structural_vision.neural_graph import NeuralGraphSpec, NeuralOperatorNode
+from tests.test_neural_graph import valid_graph
 
 
 def test_exact_rational_policy_preserves_products_and_bias_without_rounding():
@@ -146,3 +154,138 @@ def test_policy_ids_are_canonical_and_derived_from_the_declared_format_and_mode(
     assert BINARY64_SEPARATE_ACCUMULATION.policy_id.endswith(
         "binary64-separate.input-order.v1"
     )
+
+
+def test_accumulation_policy_binding_changes_node_and_graph_identity():
+    graph = valid_graph()
+    original_node = graph.nodes[0]
+    bound_node = bind_accumulation_policy(
+        original_node, BINARY32_FMA_ACCUMULATION
+    )
+    rebound_graph = NeuralGraphSpec(
+        model_ground=graph.model_ground,
+        values=graph.values,
+        nodes=(bound_node, graph.nodes[1]),
+        graph_inputs=graph.graph_inputs,
+        graph_outputs=graph.graph_outputs,
+    )
+
+    assert bound_node.digest != original_node.digest
+    assert rebound_graph.digest != graph.digest
+    assert bound_node.semantics_id.startswith(
+        original_node.semantics_id + ".accumulation."
+    )
+    assert verify_accumulation_policy_binding(bound_node) == (
+        BINARY32_FMA_ACCUMULATION
+    )
+
+
+def test_accumulation_policy_binding_is_policy_specific_and_canonical():
+    graph = valid_graph()
+    node = graph.nodes[0]
+    fma = bind_accumulation_policy(node, BINARY32_FMA_ACCUMULATION)
+    separate = bind_accumulation_policy(node, BINARY32_SEPARATE_ACCUMULATION)
+
+    assert fma.semantics_id != separate.semantics_id
+    assert fma.digest != separate.digest
+    assert (
+        verify_accumulation_policy_binding(fma).policy_id
+        != verify_accumulation_policy_binding(separate).policy_id
+    )
+
+
+def test_accumulation_policy_binding_rejects_unresolved_or_non_linear_nodes():
+    graph = valid_graph()
+    unresolved = NeuralOperatorNode(
+        node_id=graph.nodes[0].node_id,
+        operation=graph.nodes[0].operation,
+        semantics_id=graph.nodes[0].semantics_id,
+        semantics_status="unresolved",
+        inputs=graph.nodes[0].inputs,
+        outputs=graph.nodes[0].outputs,
+        attributes=graph.nodes[0].attributes,
+        version=graph.nodes[0].version,
+    )
+    with pytest.raises(AccumulationRefused, match="declared linear"):
+        bind_accumulation_policy(unresolved, BINARY32_FMA_ACCUMULATION)
+    with pytest.raises(AccumulationRefused, match="declared linear"):
+        bind_accumulation_policy(graph.nodes[1], BINARY32_FMA_ACCUMULATION)
+
+
+def test_accumulation_policy_binding_rejects_double_binding():
+    graph = valid_graph()
+    bound = bind_accumulation_policy(
+        graph.nodes[0], BINARY32_FMA_ACCUMULATION
+    )
+    with pytest.raises(AccumulationRefused, match="already contains"):
+        bind_accumulation_policy(bound, BINARY64_FMA_ACCUMULATION)
+
+
+def test_accumulation_policy_binding_verifier_rejects_semantics_id_tampering():
+    graph = valid_graph()
+    bound = bind_accumulation_policy(
+        graph.nodes[0], BINARY32_FMA_ACCUMULATION
+    )
+    base_semantics = bound.attributes["accumulation_binding"][
+        "operator_semantics_id"
+    ]
+    tampered = NeuralOperatorNode(
+        node_id=bound.node_id,
+        operation=bound.operation,
+        semantics_id=base_semantics,
+        semantics_status=bound.semantics_status,
+        inputs=bound.inputs,
+        outputs=bound.outputs,
+        attributes=bound.attributes,
+        version=bound.version,
+    )
+    with pytest.raises(AccumulationRefused, match="does not bind"):
+        verify_accumulation_policy_binding(tampered)
+
+
+def test_accumulation_policy_binding_verifier_rejects_digest_tampering():
+    graph = valid_graph()
+    bound = bind_accumulation_policy(
+        graph.nodes[0], BINARY32_FMA_ACCUMULATION
+    )
+    attributes = dict(bound.attributes)
+    binding = dict(attributes["accumulation_binding"])
+    binding["digest"] = "0" * 64
+    attributes["accumulation_binding"] = binding
+    tampered = NeuralOperatorNode(
+        node_id=bound.node_id,
+        operation=bound.operation,
+        semantics_id=bound.semantics_id,
+        semantics_status=bound.semantics_status,
+        inputs=bound.inputs,
+        outputs=bound.outputs,
+        attributes=attributes,
+        version=bound.version,
+    )
+    with pytest.raises(AccumulationRefused, match="digest mismatch"):
+        verify_accumulation_policy_binding(tampered)
+
+
+def test_accumulation_policy_binding_verifier_rejects_unknown_policy_ids():
+    graph = valid_graph()
+    original = graph.nodes[0]
+    core = {
+        "schema": ACCUMULATION_BINDING_SCHEMA,
+        "operator_semantics_id": original.semantics_id,
+        "policy_id": "structural-vision.accumulation.unknown.input-order.v1",
+    }
+    digest = canonical_digest(ACCUMULATION_BINDING_SCHEMA, core)
+    attributes = dict(original.attributes)
+    attributes["accumulation_binding"] = {**core, "digest": digest}
+    unknown_node = NeuralOperatorNode(
+        node_id=original.node_id,
+        operation=original.operation,
+        semantics_id=f"{original.semantics_id}.accumulation.{digest}",
+        semantics_status=original.semantics_status,
+        inputs=original.inputs,
+        outputs=original.outputs,
+        attributes=attributes,
+        version=original.version,
+    )
+    with pytest.raises(AccumulationRefused, match="unknown accumulation policy"):
+        verify_accumulation_policy_binding(unknown_node)
