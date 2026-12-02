@@ -3,6 +3,11 @@ import json
 import pytest
 
 from structural_vision.model_ground import ModelGroundSpec, SafetensorsHeader
+from structural_vision.accumulation import (
+    BINARY32_FMA_ACCUMULATION,
+    bind_accumulation_policy,
+    verify_accumulation_policy_binding,
+)
 from structural_vision.neural_graph import (
     NeuralGraphRefused,
     NeuralGraphSpec,
@@ -266,3 +271,36 @@ def test_neural_graph_and_nodes_are_immutable():
         graph.values["new"] = NeuralValueSpec("new", "F32", (1,), "input")
     with pytest.raises(TypeError):
         graph.nodes[0].attributes["transpose"] = True
+
+
+def test_accumulation_binding_is_part_of_neural_node_and_graph_identity():
+    graph = valid_graph()
+    original = graph.nodes[0]
+    bound = bind_accumulation_policy(original, BINARY32_FMA_ACCUMULATION)
+    bound_again = bind_accumulation_policy(original, BINARY32_FMA_ACCUMULATION)
+    rebound = NeuralGraphSpec(
+        model_ground=graph.model_ground,
+        values=graph.values,
+        nodes=(bound, graph.nodes[1]),
+        graph_inputs=graph.graph_inputs,
+        graph_outputs=graph.graph_outputs,
+    )
+    rebound_again = NeuralGraphSpec(
+        model_ground=graph.model_ground,
+        values=graph.values,
+        nodes=(bound_again, graph.nodes[1]),
+        graph_inputs=graph.graph_inputs,
+        graph_outputs=graph.graph_outputs,
+    )
+
+    assert verify_accumulation_policy_binding(bound) == BINARY32_FMA_ACCUMULATION
+    assert bound.digest != original.digest
+    assert rebound.digest != graph.digest
+    assert rebound.digest == rebound_again.digest
+    assert bound.digest == bound_again.digest
+    assert bound.attributes["accumulation_binding"]["operator_semantics_id"] == (
+        original.semantics_id
+    )
+    assert bound.attributes["accumulation_binding"]["policy_id"] == (
+        BINARY32_FMA_ACCUMULATION.policy_id
+    )

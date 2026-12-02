@@ -34,6 +34,22 @@ The tests establish three important separations:
 2. **Binary32 versus binary64 accumulation.** Starting from `1`, adding two products of `2^-12 * 2^-12 = 2^-24` causes each binary32 step to tie back to `1`. Binary64 retains both increments and returns `1 + 2^-23`.
 3. **Order dependence.** The sequences `1, -1, 2^-24` and `1, 2^-24, -1` produce different binary32 results. The policy ID records input-order reduction; there is no implied associativity.
 
+## Binding a policy into graph identity
+
+A declared linear `NeuralOperatorNode` can bind one supported policy through
+`bind_accumulation_policy`. The helper returns a new immutable node with an
+`accumulation_binding` attribute containing the original operator semantics
+ID, canonical policy ID, schema, and binding digest. The outer node semantics
+ID incorporates that digest. Because both fields are part of graph
+canonicalization, two otherwise identical graphs with different accumulation
+policies have different identities.
+
+`verify_accumulation_policy_binding` checks the schema, binding fields,
+digest, outer semantics ID, and known policy catalog before returning the
+policy. Binding is currently limited to declared linear nodes. It is a
+declaration of the expected numerical contract, not evidence that a runtime
+executes it correctly; runtime parity remains a separate gate.
+
 ## Evidence and compatibility boundary
 
 The policies are exact reference models built from rational arithmetic plus the shared format codec. They do not depend on host floating-point evaluation to decide rounding. Overflow is refused, subnormal underflow follows the declared format, and exponent-all-ones values never enter the rational model.

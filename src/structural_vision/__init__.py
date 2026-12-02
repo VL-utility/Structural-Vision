@@ -156,6 +156,7 @@ from .binary_float import (
     fraction_to_binary_bytes,
 )
 from .accumulation import (
+    ACCUMULATION_BINDING_SCHEMA,
     AccumulationPolicy,
     AccumulationRefused,
     BINARY32_FMA_ACCUMULATION,
@@ -164,6 +165,8 @@ from .accumulation import (
     BINARY64_SEPARATE_ACCUMULATION,
     EXACT_RATIONAL_ACCUMULATION,
     accumulate_dot_products,
+    bind_accumulation_policy,
+    verify_accumulation_policy_binding,
 )
 from .f32_linear import (
     F32_LINEAR_OPERATION,
@@ -230,6 +233,7 @@ from .realization import (
 )
 
 __all__ = [
+    "ACCUMULATION_BINDING_SCHEMA",
     "AccumulationPolicy",
     "AccumulationRefused",
     "BINARY32_FMA_ACCUMULATION",
@@ -238,6 +242,8 @@ __all__ = [
     "BINARY64_SEPARATE_ACCUMULATION",
     "EXACT_RATIONAL_ACCUMULATION",
     "accumulate_dot_products",
+    "bind_accumulation_policy",
+    "verify_accumulation_policy_binding",
     "BFLOAT16",
     "BinaryFloatCodecRefused",
     "BinaryFloatFormat",
