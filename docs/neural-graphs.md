@@ -24,6 +24,57 @@ Each node has a unique ID, operation label, semantics identity and version, orde
 
 The graph layer describes topology and dependencies. Numerical realization is a separate operation contract and realizer.
 
+## Explicit accumulation-policy bindings
+
+A declared linear node may bind one supported numerical accumulation policy
+with `bind_accumulation_policy(node, policy)`. The helper returns a new
+immutable `NeuralOperatorNode`; it does not mutate the original node or graph.
+
+The binding is stored in the node's digest-bound `accumulation_binding`
+attribute and records:
+- the binding schema version;
+- the original operator `semantics_id`;
+- the canonical accumulation `policy_id`;
+- a digest of those binding fields.
+
+The returned node's outer `semantics_id` appends the binding digest. Since
+node attributes and semantics IDs participate in graph canonicalization, a
+policy change alters the node digest and the enclosing `NeuralGraphSpec.digest`.
+Repeated binding of the same original node to the same policy is deterministic.
+Binding an already-bound node, an unresolved node, a non-linear node, or an
+unknown policy is refused.
+
+```python
+from structural_vision import (
+    BINARY32_FMA_ACCUMULATION,
+    bind_accumulation_policy,
+    verify_accumulation_policy_binding,
+)
+
+linear_node = graph.nodes[0]
+bound_node = bind_accumulation_policy(
+    linear_node,
+    BINARY32_FMA_ACCUMULATION,
+)
+bound_graph = NeuralGraphSpec(
+    model_ground=graph.model_ground,
+    values=graph.values,
+    nodes=(bound_node, *graph.nodes[1:]),
+    graph_inputs=graph.graph_inputs,
+    graph_outputs=graph.graph_outputs,
+)
+
+assert verify_accumulation_policy_binding(bound_node) == BINARY32_FMA_ACCUMULATION
+assert bound_graph.digest != graph.digest
+```
+
+The initial catalog includes exact-rational, binary32 FMA/separate, and
+binary64 FMA/separate policies. The binding declares expected numerical
+semantics only. It does not prove that a particular realizer, framework, or
+device follows that policy; runtime qualification and differential parity
+remain separate acceptance gates. Existing F32/BF16/F16 exact-linear semantics
+are not silently rewritten by this binding.
+
 ## Admission invariants
 
 A NeuralGraphSpec validates:
