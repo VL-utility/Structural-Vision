@@ -51,10 +51,11 @@ Contributions are comparable only when all of the following agree:
 Within a comparison group:
 
 - single means only one contribution is present;
-- agreement means multiple contributions have the same output digest;
-- divergence means at least two output digests are present.
+- agreement means multiple contributions with distinct claimed peer identifiers have the same output digest;
+- repeat means multiple submissions with the same claimed peer identifier have the same output digest;
+- divergence means at least two output digests are present, including self-disagreement by one peer.
 
-Divergence is preserved as data. No majority vote, recency rule, peer ranking, or automatic winner selection is applied. A group can contain contributions with different epistemic statuses; those statuses are retained separately from output equality.
+Divergence is preserved as data. No majority vote, recency rule, peer ranking, or automatic winner selection is applied. Comparison output also retains the representation and realizer digests, so a peer can inspect whether differing outputs came from different implementation bindings. A group can contain contributions with different epistemic statuses; those statuses are retained separately from output equality. Distinct claimed peer identifiers are not proof of distinct or authenticated operators.
 
 Agreement means that peers supplied byte-identical canonical payloads under the same comparison contract. It does not independently establish that the shared output is correct. A stronger conclusion requires the relevant independent verifier, admissible evidence, and authority policy.
 
