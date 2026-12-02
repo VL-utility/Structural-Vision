@@ -6,7 +6,7 @@ from structural_vision.accumulation import (
     BINARY32_FMA_ACCUMULATION,
     BINARY32_SEPARATE_ACCUMULATION,
     BINARY64_FMA_ACCUMULATION,
-    EXACT_DYADIC_ACCUMULATION,
+    EXACT_RATIONAL_ACCUMULATION,
     accumulate_dot_products,
 )
 from structural_vision.binary_float import IEEE_BINARY32, fraction_to_binary_bits
@@ -19,7 +19,7 @@ terms = ((left, right),)
 bias = Fraction(-1)
 
 for policy in (
-    EXACT_DYADIC_ACCUMULATION,
+    EXACT_RATIONAL_ACCUMULATION,
     BINARY32_FMA_ACCUMULATION,
     BINARY32_SEPARATE_ACCUMULATION,
     BINARY64_FMA_ACCUMULATION,
