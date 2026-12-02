@@ -64,6 +64,8 @@ The canonical top-level document has schema structural-vision.shared-structural-
 
 Each contribution includes its own digest, receipt, peer record, payload schema, payload, and parent references. Import reconstructs the typed contracts and revalidates their digests; it does not trust digest strings copied from the sender.
 
+A machine-readable JSON Schema 2020-12 document is published at [shared-structural-state.schema.json](shared-structural-state.schema.json). The schema validates shape and basic types; the import path additionally recomputes and verifies source, receipt, contribution, and state digests.
+
 The Python reference serializer uses sorted-key, compact UTF-8 JSON, finite numbers only, and domain-separated SHA-256 digests. This is the current reference wire profile. Independent language implementations should use the included schema and canonicalization rules, and should add cross-language conformance vectors before claiming full canonical-byte compatibility.
 
 Current admission bounds are:
