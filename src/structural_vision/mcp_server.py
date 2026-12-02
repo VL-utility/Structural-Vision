@@ -81,6 +81,8 @@ def _decode_content(content: str, encoding: ContentEncoding) -> bytes:
     if not isinstance(content, str):
         raise ValueError("content must be a string")
     if encoding == "utf-8":
+        if len(content) > MAX_INPUT_BYTES:
+            raise ValueError(f"content exceeds the {MAX_INPUT_BYTES}-byte input limit")
         try:
             payload = content.encode("utf-8", errors="strict")
         except UnicodeEncodeError as exc:
