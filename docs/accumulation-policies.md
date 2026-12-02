@@ -20,20 +20,9 @@ The binary formats are declared by the shared `BinaryFloatFormat` codec. Binary6
 
 The bias initializes the accumulator. Floating policies round that initial bias to their accumulator format before consuming terms. Exact policy preserves it as a rational.
 
-For a fused policy, each transition is:
+For a fused policy, each transition is `acc_next = round_to_format(acc + left * right)`. Multiplication and addition are evaluated exactly before the single rounding to the accumulator format.
 
-[
-a_{i+1} = \operatorname{RNE}_{F}(a_i + x_i w_i)
-]
-
-where multiplication and addition are evaluated exactly before the single rounding to accumulator format (F).
-
-For a separate policy:
-
-[
-p_i = \operatorname{RNE}_{F}(x_i w_i), \qquad
-a_{i+1} = \operatorname{RNE}_{F}(a_i + p_i)
-]
+For a separate policy, the transition is two operations: `rounded_product = round_to_format(left * right)`, followed by `acc_next = round_to_format(acc + rounded_product)`.
 
 The function returns the exact rational represented by the final accumulator word. Output-tensor conversion is deliberately separate; callers may use `fraction_to_binary_bits` with the destination format.
 
@@ -41,9 +30,9 @@ The function returns the exact rational represented by the final accumulator wor
 
 The tests establish three important separations:
 
-1. **FMA versus separate operations.** With binary32 operands (x=1+2^{-23}), (w=1-2^{-24}), and initial bias (-1), the exact fused result is (2^{-24}-2^{-47}). The separate product rounds just below the midpoint to (1), then adding (-1) produces zero.
-2. **Binary32 versus binary64 accumulation.** Starting from (1), adding two products of (2^{-12}\times2^{-12}=2^{-24}) causes each binary32 step to tie back to (1). Binary64 retains both increments and returns (1+2^{-23}).
-3. **Order dependence.** The sequences (1,-1,2^{-24}) and (1,2^{-24},-1) produce different binary32 results. The policy ID records input-order reduction; there is no implied associativity.
+1. **FMA versus separate operations.** With binary32 operands `x = 1 + 2^-23`, `w = 1 - 2^-24`, and initial bias `-1`, the exact fused result is `2^-24 - 2^-47`. The separate product rounds just below the midpoint to `1`, then adding `-1` produces zero.
+2. **Binary32 versus binary64 accumulation.** Starting from `1`, adding two products of `2^-12 * 2^-12 = 2^-24` causes each binary32 step to tie back to `1`. Binary64 retains both increments and returns `1 + 2^-23`.
+3. **Order dependence.** The sequences `1, -1, 2^-24` and `1, 2^-24, -1` produce different binary32 results. The policy ID records input-order reduction; there is no implied associativity.
 
 ## Evidence and compatibility boundary
 
