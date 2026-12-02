@@ -6,6 +6,7 @@ from structural_vision.binary_float import (
     BFLOAT16,
     IEEE_BINARY16,
     IEEE_BINARY32,
+    IEEE_BINARY64,
     BinaryFloatCodecRefused,
     BinaryFloatFormat,
     binary_bytes_to_fractions,
@@ -45,6 +46,15 @@ from structural_vision.binary_float import (
         (IEEE_BINARY32, Fraction(3, 1 << 150), 0x00000002),
         (IEEE_BINARY32, Fraction(-1, 1 << 149), 0x80000001),
         (IEEE_BINARY32, Fraction(((1 << 24) - 1) * (1 << 104)), 0x7F7FFFFF),
+        # IEEE binary64 supports the wider reference accumulator.
+        (IEEE_BINARY64, Fraction(1), 0x3FF0000000000000),
+        (IEEE_BINARY64, Fraction(1) + Fraction(1, 1 << 53), 0x3FF0000000000000),
+        (IEEE_BINARY64, Fraction(1) + Fraction(3, 1 << 53), 0x3FF0000000000002),
+        (IEEE_BINARY64, Fraction(1, 1 << 1074), 0x0000000000000001),
+        (IEEE_BINARY64, Fraction(1, 1 << 1075), 0x0000000000000000),
+        (IEEE_BINARY64, Fraction(3, 1 << 1075), 0x0000000000000002),
+        (IEEE_BINARY64, Fraction(-1, 1 << 1074), 0x8000000000000001),
+        (IEEE_BINARY64, Fraction(((1 << 53) - 1) * (1 << 971)), 0x7FEFFFFFFFFFFFFF),
     ],
 )
 def test_exact_rounding_vectors(format, value, expected_bits):
@@ -69,6 +79,10 @@ def test_exact_rounding_vectors(format, value, expected_bits):
         (IEEE_BINARY32, 0x00000001, Fraction(1, 1 << 149)),
         (IEEE_BINARY32, 0x80000001, Fraction(-1, 1 << 149)),
         (IEEE_BINARY32, 0x7F7FFFFF, Fraction(((1 << 24) - 1) * (1 << 104))),
+        (IEEE_BINARY64, 0x3FF0000000000000, Fraction(1)),
+        (IEEE_BINARY64, 0x0000000000000001, Fraction(1, 1 << 1074)),
+        (IEEE_BINARY64, 0x8000000000000001, Fraction(-1, 1 << 1074)),
+        (IEEE_BINARY64, 0x7FEFFFFFFFFFFFFF, Fraction(((1 << 53) - 1) * (1 << 971))),
     ],
 )
 def test_exact_decode_vectors(format, bits, expected):
@@ -82,6 +96,7 @@ def test_exact_decode_vectors(format, bits, expected):
         (IEEE_BINARY16, 0x7C00),
         (BFLOAT16, 0x7F80),
         (IEEE_BINARY32, 0x7F800000),
+        (IEEE_BINARY64, 0x7FF0000000000000),
     ],
 )
 def test_decoder_refuses_exponent_all_ones(format, non_finite_bits):
@@ -96,6 +111,7 @@ def test_decoder_refuses_exponent_all_ones(format, non_finite_bits):
         (IEEE_BINARY16, Fraction(65520)),
         (BFLOAT16, Fraction(1 << 128)),
         (IEEE_BINARY32, Fraction(1 << 128)),
+        (IEEE_BINARY64, Fraction(1 << 1024)),
     ],
 )
 def test_encoder_refuses_finite_overflow_instead_of_emitting_infinity(
@@ -116,6 +132,7 @@ def test_empty_payload_is_a_valid_empty_sequence():
     assert binary_bytes_to_fractions(b"", IEEE_BINARY16) == ()
     assert binary_bytes_to_fractions(b"", BFLOAT16) == ()
     assert binary_bytes_to_fractions(b"", IEEE_BINARY32) == ()
+    assert binary_bytes_to_fractions(b"", IEEE_BINARY64) == ()
 
 
 def test_decoder_requires_immutable_complete_little_endian_words():

@@ -106,6 +106,13 @@ IEEE_BINARY32 = BinaryFloatFormat(
     fraction_bits=23,
     exponent_bias=127,
 )
+IEEE_BINARY64 = BinaryFloatFormat(
+    name="binary64",
+    storage_bits=64,
+    exponent_bits=11,
+    fraction_bits=52,
+    exponent_bias=1023,
+)
 
 
 def _round_ratio_to_even(numerator: int, denominator: int) -> int:
@@ -257,6 +264,7 @@ __all__ = [
     "BinaryFloatFormat",
     "IEEE_BINARY16",
     "IEEE_BINARY32",
+    "IEEE_BINARY64",
     "binary_bytes_to_fractions",
     "fraction_to_binary_bits",
     "fraction_to_binary_bytes",

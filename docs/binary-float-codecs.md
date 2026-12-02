@@ -1,6 +1,6 @@
 # Exact binary floating-point codecs
 
-Structural Vision uses one small, exact codec for the finite binary formats required by its numerical operators. The codec centralizes representation arithmetic; it does **not** merge the operator contracts or the candidate implementations.
+Structural Vision uses one small, exact codec for finite binary formats required by its numerical operators and reference accumulators. The codec centralizes representation arithmetic; it does **not** merge operator contracts, accumulation policies, or candidate implementations.
 
 ## Format descriptors
 
@@ -9,8 +9,9 @@ Structural Vision uses one small, exact codec for the finite binary formats requ
 | `IEEE_BINARY16` | 16 | 5 | 10 | 15 | -14 | `2^-24` |
 | `BFLOAT16` | 16 | 8 | 7 | 127 | -126 | `2^-133` |
 | `IEEE_BINARY32` | 32 | 8 | 23 | 127 | -126 | `2^-149` |
+| `IEEE_BINARY64` | 64 | 11 | 52 | 1023 | -1022 | `2^-1074` |
 
-Each `BinaryFloatFormat` is an immutable description of the sign, exponent, and fraction fields. Format-specific limits are derived from those declared fields rather than duplicated in each linear operator.
+Each `BinaryFloatFormat` is an immutable description of the sign, exponent, and fraction fields. Format-specific limits are derived from those declared fields rather than duplicated in each linear operator. Binary64 is available as a wider reference accumulator; its addition and FMA transitions are defined separately in [accumulation policies](accumulation-policies.md).
 
 ## Canonical codec contract
 
@@ -28,7 +29,7 @@ The shared functions are `fraction_to_binary_bits`, `fraction_to_binary_bytes`, 
 
 The public `fraction_to_f32_*`, `fraction_to_bf16_*`, and `fraction_to_f16_*` functions remain available as compatibility wrappers. Each supplies its own immutable descriptor and its own operator-specific refusal type to the shared codec.
 
-The candidate paths remain distinct. F32 decodes through binary32 host floats; BF16 and F16 decode through their respective host-compatible paths. Candidate accumulation still uses the separately declared binary64 summation strategy. The exact verifier performs rational products and summation, with the shared codec supplying the format's exact input interpretation and final rounding rule.
+The candidate paths remain distinct. F32 decodes through binary32 host floats; BF16 and F16 decode through their respective host-compatible paths. The candidates use binary64 products with `math.fsum`; this is not the same algorithm as the new ordered per-step binary64 FMA or separate policies. The exact verifier performs rational products and summation, with the shared codec supplying the format's exact input interpretation and final rounding rule.
 
 This refactor does not change any operation or semantics identifier:
 - `neural.linear.f32.v1` remains the exact-dyadic dot-product-plus-bias contract followed by one binary32 ties-to-even conversion.
