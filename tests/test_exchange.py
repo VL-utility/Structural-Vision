@@ -300,3 +300,21 @@ def test_import_rejects_excessive_json_nesting() -> None:
 
     with pytest.raises(ContractError, match="maximum depth"):
         SharedStructuralState.from_dict(document)
+
+
+def test_import_rejects_string_where_intention_array_is_required() -> None:
+    item = contribution("peer-a", {"nodes": ["a"], "edges": []})
+    document = deepcopy(item.to_dict())
+    document["receipt"]["intention"]["projection"] = "nodes"
+
+    with pytest.raises(ContractError, match="projection must be an array"):
+        StructuralContribution.from_dict(document)
+
+
+def test_import_rejects_string_where_realizer_capabilities_array_is_required() -> None:
+    item = contribution("peer-a", {"nodes": ["a"], "edges": []})
+    document = deepcopy(item.to_dict())
+    document["receipt"]["realizer"]["capabilities"] = "graph.v1"
+
+    with pytest.raises(ContractError, match="capabilities must be an array"):
+        StructuralContribution.from_dict(document)
