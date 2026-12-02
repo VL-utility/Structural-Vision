@@ -101,3 +101,30 @@ def test_http_transport_rejects_non_loopback_before_server_creation() -> None:
 
     with pytest.raises(ValueError, match="restricted to loopback"):
         run_mcp_server(transport="streamable-http", host="0.0.0.0")
+
+
+def test_mcp_peer_can_discover_and_call_inspection_tool() -> None:
+    import asyncio
+
+    mcp = pytest.importorskip("mcp")
+    from mcp import Client
+    from structural_vision.mcp_server import create_mcp_server
+
+    server = create_mcp_server()
+
+    async def exercise_peer() -> tuple[list[str], object]:
+        async with Client(server, raise_exceptions=True) as client:
+            tool_result = await client.list_tools()
+            names = [tool.name for tool in tool_result.tools]
+            result = await client.call_tool(
+                "sv_inspect_content",
+                {"content": "alpha\nbeta", "modality": "text"},
+            )
+            return names, result
+
+    names, result = asyncio.run(exercise_peer())
+    assert "sv_capabilities" in names
+    assert "sv_inspect_content" in names
+    assert result.is_error is False
+    assert result.structured_content["peer_contract"]["schema"] == PROTOCOL_CONTRACT
+    assert result.structured_content["structural_graph"]["unit_count"] == 3
