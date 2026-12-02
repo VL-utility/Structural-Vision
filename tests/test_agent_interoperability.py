@@ -86,3 +86,18 @@ def test_output_unit_count_is_bounded() -> None:
 def test_request_parameters_are_validated(kwargs: dict, message: str) -> None:
     with pytest.raises(ValueError, match=message):
         inspect_content("hello", **kwargs)
+
+
+def test_mcp_server_can_be_constructed_with_the_optional_sdk() -> None:
+    pytest.importorskip("mcp")
+    from structural_vision.mcp_server import create_mcp_server
+
+    server = create_mcp_server()
+    assert server is not None
+
+
+def test_http_transport_rejects_non_loopback_before_server_creation() -> None:
+    from structural_vision.mcp_server import run_mcp_server
+
+    with pytest.raises(ValueError, match="restricted to loopback"):
+        run_mcp_server(transport="streamable-http", host="0.0.0.0")
