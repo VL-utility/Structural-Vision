@@ -342,8 +342,6 @@ def test_policy_linear_plan_refuses_a_bound_policy_for_another_operator_semantic
 
 
 def test_policy_linear_plan_rejects_rows_larger_than_one_window():
-    # The graph and descriptor may describe larger tensors, but a single row
-    # must fit within one bounded source read.
     input_features = MAX_WINDOW // 4 + 1
     raw_weights = b"\x00" * (input_features * 4)
     header_value = {
@@ -351,12 +349,7 @@ def test_policy_linear_plan_rejects_rows_larger_than_one_window():
             "dtype": "F32",
             "shape": [1, input_features],
             "data_offsets": [0, len(raw_weights)],
-        },
-        "projection.bias": {
-            "dtype": "F32",
-            "shape": [1],
-            "data_offsets": [len(raw_weights), len(raw_weights) + 4],
-        },
+        }
     }
     header_json = json.dumps(header_value, separators=(",", ":")).encode()
     header_length = ((len(header_json) + 7) // 8) * 8
@@ -368,13 +361,54 @@ def test_policy_linear_plan_rejects_rows_larger_than_one_window():
         model_id="example/oversized-policy-linear",
         revision="r1",
         file_path="model.safetensors",
-        file_size=8 + header_length + len(raw_weights) + 4,
+        file_size=8 + header_length + len(raw_weights),
     )
-    # Avoid constructing a stream: row admission happens after descriptor and
-    # graph checks, so a valid single DataGround may still be too large here.
+    windows = (
+        header.tensor_range_ground(
+            "projection.weight", raw_weights[:MAX_WINDOW], range_offset=0
+        ),
+        header.tensor_range_ground(
+            "projection.weight",
+            raw_weights[MAX_WINDOW:],
+            range_offset=MAX_WINDOW,
+        ),
+    )
+    stream = assemble_tensor_windows(header, "projection.weight", windows)
     descriptor = header.tensor("projection.weight")
-    assert descriptor.shape == (1, input_features)
-    assert descriptor.byte_length > MAX_WINDOW
+    model_ground = ModelGroundSpec.from_headers(
+        model_id="example/oversized-policy-linear",
+        revision="r1",
+        architecture={"model_type": "dense"},
+        headers=(header,),
+    )
+    base_node = NeuralOperatorNode(
+        node_id="projection",
+        operation="linear",
+        semantics_id=POLICY_LINEAR_BASE_SEMANTICS,
+        semantics_status="declared",
+        inputs=("x", "W"),
+        outputs=("y",),
+        attributes={"transpose": False},
+    )
+    node = bind_accumulation_policy(base_node, BINARY32_FMA_ACCUMULATION)
+    graph = NeuralGraphSpec(
+        model_ground=model_ground,
+        values={
+            "x": NeuralValueSpec("x", "F32", (input_features,), "input"),
+            "W": NeuralValueSpec(
+                "W", "F32", (1, input_features), "parameter",
+                tensor_descriptor_digest=descriptor.digest,
+            ),
+            "y": NeuralValueSpec(
+                "y", "F32", (1,), "activation", producer_node="projection"
+            ),
+        },
+        nodes=(node,),
+        graph_inputs=("x",),
+        graph_outputs=("y",),
+    )
+    with pytest.raises(PolicyLinearRefused, match="row reads are bounded"):
+        PolicyLinearPlan(graph, "projection", stream)
 
 
 def test_policy_linear_plan_and_intention_bind_exact_weight_stream_contents():
