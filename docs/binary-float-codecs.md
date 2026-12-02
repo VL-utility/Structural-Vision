@@ -29,7 +29,7 @@ The shared functions are `fraction_to_binary_bits`, `fraction_to_binary_bytes`, 
 
 The public `fraction_to_f32_*`, `fraction_to_bf16_*`, and `fraction_to_f16_*` functions remain available as compatibility wrappers. Each supplies its own immutable descriptor and its own operator-specific refusal type to the shared codec.
 
-The candidate paths remain distinct. F32 decodes through binary32 host floats; BF16 and F16 decode through their respective host-compatible paths. Candidate accumulation still uses the separately declared binary64 summation strategy. The exact verifier performs rational products and summation, with the shared codec supplying the format's exact input interpretation and final rounding rule.
+The candidate paths remain distinct. F32 decodes through binary32 host floats; BF16 and F16 decode through their respective host-compatible paths. The candidates use binary64 products with `math.fsum`; this is not the same algorithm as the new ordered per-step binary64 FMA or separate policies. The exact verifier performs rational products and summation, with the shared codec supplying the format's exact input interpretation and final rounding rule.
 
 This refactor does not change any operation or semantics identifier:
 - `neural.linear.f32.v1` remains the exact-dyadic dot-product-plus-bias contract followed by one binary32 ties-to-even conversion.
