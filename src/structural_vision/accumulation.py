@@ -82,15 +82,6 @@ EXACT_RATIONAL_ACCUMULATION = AccumulationPolicy(
 
 ACCUMULATION_BINDING_SCHEMA = "structural-vision.neural-accumulation-binding.v1"
 
-_DECLARED_POLICIES = (
-    EXACT_RATIONAL_ACCUMULATION,
-    BINARY32_FMA_ACCUMULATION,
-    BINARY32_SEPARATE_ACCUMULATION,
-    BINARY64_FMA_ACCUMULATION,
-    BINARY64_SEPARATE_ACCUMULATION,
-)
-
-
 def bind_accumulation_policy(
     node: NeuralOperatorNode,
     policy: AccumulationPolicy,
@@ -197,6 +188,15 @@ BINARY64_FMA_ACCUMULATION = AccumulationPolicy(
 BINARY64_SEPARATE_ACCUMULATION = AccumulationPolicy(
     accumulator_format=IEEE_BINARY64,
     product_mode="separate",
+)
+
+
+_DECLARED_POLICIES = (
+    EXACT_RATIONAL_ACCUMULATION,
+    BINARY32_FMA_ACCUMULATION,
+    BINARY32_SEPARATE_ACCUMULATION,
+    BINARY64_FMA_ACCUMULATION,
+    BINARY64_SEPARATE_ACCUMULATION,
 )
 
 
