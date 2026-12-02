@@ -2,7 +2,11 @@ from fractions import Fraction
 
 import pytest
 
+from structural_vision.binary_float import IEEE_BINARY32, fraction_to_binary_bits
+from structural_vision.contracts import canonical_digest
+from structural_vision.neural_graph import NeuralOperatorNode
 from structural_vision.accumulation import (
+    ACCUMULATION_BINDING_SCHEMA,
     AccumulationPolicy,
     AccumulationRefused,
     BINARY32_FMA_ACCUMULATION,
@@ -11,8 +15,9 @@ from structural_vision.accumulation import (
     BINARY64_SEPARATE_ACCUMULATION,
     EXACT_RATIONAL_ACCUMULATION,
     accumulate_dot_products,
+    bind_accumulation_policy,
+    verify_accumulation_policy_binding,
 )
-from structural_vision.binary_float import IEEE_BINARY32, fraction_to_binary_bits
 
 
 def linear_node(*, semantics_status="declared"):
@@ -25,13 +30,6 @@ def linear_node(*, semantics_status="declared"):
         outputs=("y",),
         attributes={"transpose": False},
     )
-from structural_vision.accumulation import (
-    ACCUMULATION_BINDING_SCHEMA,
-    bind_accumulation_policy,
-    verify_accumulation_policy_binding,
-)
-from structural_vision.contracts import canonical_digest
-from structural_vision.neural_graph import NeuralOperatorNode
 
 
 def test_exact_rational_policy_preserves_products_and_bias_without_rounding():
