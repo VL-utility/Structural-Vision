@@ -243,6 +243,22 @@ from .peer_auth import (
     SignedContribution,
 )
 
+from .peer_trust import (
+    PeerAdmission,
+    PeerAdmissionReceipt,
+    PeerTrustConflict,
+    PeerTrustError,
+    PeerTrustStore,
+    SequencedSignedContribution,
+    build_peer_trust_record,
+    build_signed_peer_key_transition,
+    build_signed_peer_trust_registry,
+    check_sequenced_contribution,
+    inspect_peer_registry,
+    verify_peer_key_transition,
+    verify_signed_peer_trust_registry,
+)
+
 from .realization import (
     DEFAULT_COST_PREFERENCE,
     PythonFiniteObserverRealizer,
@@ -474,6 +490,19 @@ __all__ = [
     "PeerSigningKey",
     "PeerTrustAnchor",
     "SignedContribution",
+    "PeerAdmission",
+    "PeerAdmissionReceipt",
+    "PeerTrustConflict",
+    "PeerTrustError",
+    "PeerTrustStore",
+    "SequencedSignedContribution",
+    "build_peer_trust_record",
+    "build_signed_peer_key_transition",
+    "build_signed_peer_trust_registry",
+    "check_sequenced_contribution",
+    "inspect_peer_registry",
+    "verify_peer_key_transition",
+    "verify_signed_peer_trust_registry",
 ]
 
-__version__ = "0.0.17"
+__version__ = "0.0.18"

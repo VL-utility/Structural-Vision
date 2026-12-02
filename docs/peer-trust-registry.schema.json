@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/VL-utility/Structural-Vision/main/docs/peer-trust-registry.schema.json",
+  "title": "Structural Vision signed peer trust registry",
+  "description": "An authority-signed peer membership and key-lifecycle snapshot. Signature, chain continuity, expiry and monotonic installation require runtime verification.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "registry_id", "version", "previous_registry_digest", "authority_id", "authority_public_key_hex", "issued_at_epoch_ms", "expires_at_epoch_ms", "peers", "registry_digest", "signature_hex", "signature_scheme"],
+  "properties": {
+    "schema": {"const": "structural-vision.peer-trust-registry.v1"},
+    "registry_id": {"type": "string", "minLength": 1, "maxLength": 256},
+    "version": {"type": "integer", "minimum": 1},
+    "previous_registry_digest": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/digest"}]},
+    "authority_id": {"type": "string", "minLength": 1, "maxLength": 256},
+    "authority_public_key_hex": {"$ref": "#/$defs/publicKey"},
+    "issued_at_epoch_ms": {"type": "integer", "minimum": 1},
+    "expires_at_epoch_ms": {"type": "integer", "minimum": 1},
+    "peers": {"type": "array", "maxItems": 4096, "items": {"$ref": "#/$defs/peer"}},
+    "registry_digest": {"$ref": "#/$defs/digest"},
+    "signature_hex": {"$ref": "#/$defs/signature"},
+    "signature_scheme": {"const": "Ed25519"}
+  },
+  "$defs": {
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "publicKey": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "signature": {"type": "string", "pattern": "^[0-9a-f]{128}$"},
+    "transition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "peer_id", "from_generation", "to_generation", "previous_public_key_hex", "next_public_key_hex", "last_sequence_old_key", "new_sequence_floor", "previous_transition_digest", "issued_at_epoch_ms", "transition_digest", "previous_key_signature_hex", "next_key_signature_hex", "signature_scheme"],
+      "properties": {
+        "schema": {"const": "structural-vision.peer-key-transition.v1"},
+        "peer_id": {"type": "string", "minLength": 1},
+        "from_generation": {"type": "integer", "minimum": 1},
+        "to_generation": {"type": "integer", "minimum": 2},
+        "previous_public_key_hex": {"$ref": "#/$defs/publicKey"},
+        "next_public_key_hex": {"$ref": "#/$defs/publicKey"},
+        "last_sequence_old_key": {"type": "integer", "minimum": 0},
+        "new_sequence_floor": {"type": "integer", "minimum": 1},
+        "previous_transition_digest": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/digest"}]},
+        "issued_at_epoch_ms": {"type": "integer", "minimum": 1},
+        "transition_digest": {"$ref": "#/$defs/digest"},
+        "previous_key_signature_hex": {"$ref": "#/$defs/signature"},
+        "next_key_signature_hex": {"$ref": "#/$defs/signature"},
+        "signature_scheme": {"const": "Ed25519"}
+      }
+    },
+    "peer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["peer_id", "generation", "genesis_public_key_hex", "public_key_hex", "grants", "status", "revoked_at_epoch_ms", "last_sequence", "sequence_floor", "transition_chain"],
+      "properties": {
+        "peer_id": {"type": "string", "minLength": 1, "maxLength": 256},
+        "generation": {"type": "integer", "minimum": 1},
+        "genesis_public_key_hex": {"$ref": "#/$defs/publicKey"},
+        "public_key_hex": {"$ref": "#/$defs/publicKey"},
+        "grants": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 128}},
+        "status": {"enum": ["active", "revoked"]},
+        "revoked_at_epoch_ms": {"oneOf": [{"type": "null"}, {"type": "integer", "minimum": 1}]},
+        "last_sequence": {"type": "integer", "minimum": 0},
+        "sequence_floor": {"type": "integer", "minimum": 1},
+        "transition_chain": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/transition"}}
+      }
+    }
+  }
+}

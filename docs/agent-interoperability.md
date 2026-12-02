@@ -116,21 +116,31 @@ Two additional tools are available:
 
 Divergent interpretations are retained. The tools do not select a winner, perform majority voting, authenticate peer identities, or write durable memory. The exchange format, canonical digest rules, import validation, contribution limits, optional compare-and-swap persistence, and trust boundaries are specified in [Shared structural state](shared-structural-state.md).
 
-Peer identifiers are self-asserted labels. SHA-256 content digests prove integrity of the exchanged envelope, not the sender's identity or the truth of a claim. Signed contributions are now available as an optional authentication layer; broader federation still requires authorization, revocation, replay protection, and independent verifier policy.
+Peer identifiers are self-asserted labels. SHA-256 content digests prove integrity of the exchanged envelope, not the sender's identity or the truth of a claim. The optional Ed25519 contribution-signing profile is now complemented by an authority-signed peer trust lifecycle and persistent sequence admission.
 
-### Signed peer contributions
+### Signed and sequenced peer contributions
 
-Install the optional Ed25519 implementation with:
+Install the optional security implementation:
 
 ```bash
 python -m pip install -e ".[security]"
 ```
 
-A peer can use **PeerSigningKey** to sign an immutable contribution. The receiver verifies the **SignedContribution** against a separately provisioned **PeerTrustAnchor**. The anchor binds the peer ID, exact public key, and key generation. Never copy the public key embedded in the envelope into the trust-anchor configuration: that would make self-assertion look like authentication.
+**PeerSigningKey** can sign the original immutable contribution format or create a **SequencedSignedContribution** using a key generation and monotonic sequence. The latter is the format admitted by **PeerTrustStore**.
 
-The MCP tool **sv_verify_signed_contribution** accepts a signed envelope and an explicit trust-anchor document. It performs a stateless cryptographic check. It does not install or remember trust policy, authorize an operation, persist the contribution, or certify payload correctness.
+A separately provisioned operations authority signs the peer registry. Peer membership, grants, current key generation, revocation status, sequence floor and complete key-rotation history are bound into each signed registry version. Rotations require authorization by the retiring key and proof of possession by the replacement key. Revocation is terminal for a peer ID.
 
-Existing compare and merge tools remain signature-unaware. A client must verify contributions against its own pinned anchors before adding them to a workflow that requires authenticated peers. Key rotation, signed trust registries, revocation, replay/sequence admission, private-key storage, and authenticated remote transport are not yet implemented. See [Authenticated peer contributions](peer-authentication.md) for the wire contract and limitations.
+**PeerTrustStore** requires a caller-selected **PersistentStructuralMemory** authority. It verifies registry continuity, signature, current peer status, capability grants and sequence freshness, then commits admission and the new sequence high-water through one compare-and-swap memory revision. A replay or stale submission is refused. The caller remains responsible for protecting the trust-authority root and memory files.
+
+### MCP peer trust tools
+
+- **sv_verify_signed_contribution** checks the original envelope against a separately supplied trust anchor.
+- **sv_inspect_peer_registry** verifies an authority-signed registry and returns a compact peer-policy projection.
+- **sv_check_sequenced_contribution** preflights a sequenced envelope against a signed registry.
+
+The last two tools are stateless and read-only. They do not install a registry or consume a replay sequence. Actual replay admission requires the host application's **PeerTrustStore** backed by **PersistentStructuralMemory**. Existing shared-state compare/merge remains signature-unaware, so clients must admit each contribution before adding it to an authenticated workflow.
+
+The local memory journal provides crash-safe append-only revisions and detects stale or forked writes, but rollback of the entire memory root still requires an independent checkpoint, quorum, hardware monotonic storage, or another fault domain. Authenticated remote transport and private-key custody are also separate deployment obligations. See [Authenticated peer contributions and trust lifecycle](peer-authentication.md) for the full wire contract and boundaries.
 
 ## Interoperability roadmap
 
