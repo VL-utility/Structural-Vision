@@ -85,6 +85,7 @@ def _decode_f16_fractions(raw: bytes) -> tuple[Fraction, ...]:
         raw, IEEE_BINARY16, error_type=F16LinearRefused
     )
 
+
 @dataclass(frozen=True, slots=True)
 class F16LinearPlan:
     """A graph node plus the complete observed tensor streams it consumes."""
