@@ -1,0 +1,268 @@
+"""Read-only Model Context Protocol bridge for independent agent peers.
+
+The bridge accepts supplied content rather than filesystem paths. It exposes
+structural observations and latent projections without mutation or persistence.
+"""
+from __future__ import annotations
+
+import base64
+import binascii
+import json
+from typing import Any, Literal
+
+from . import __version__
+from .adapters import observe_payload
+from .engine import StructuralVision
+
+ContentEncoding = Literal["utf-8", "base64"]
+Modality = Literal["auto", "bytes", "text", "html", "table", "json", "image"]
+
+PROTOCOL_CONTRACT = "structural-vision.agent-interoperability.v1"
+MAX_INPUT_BYTES = 256 * 1024
+MAX_OUTPUT_UNITS = 1024
+MAX_TOP_K = 64
+MAX_LATENT_DIMENSION = 256
+SUPPORTED_MODALITIES = ("auto", "bytes", "text", "html", "table", "json", "image")
+
+
+def capabilities() -> dict[str, Any]:
+    """Return the machine-readable, versioned peer capability manifest."""
+    return {
+        "contract": PROTOCOL_CONTRACT,
+        "package": "structural-vision",
+        "package_version": __version__,
+        "transport": "Model Context Protocol",
+        "interface": "read-only",
+        "tools": [
+            {
+                "name": "sv_capabilities",
+                "purpose": "Discover protocol version, modalities, limits, and safety boundary.",
+            },
+            {
+                "name": "sv_inspect_content",
+                "purpose": (
+                    "Inspect supplied content and return its structural graph, "
+                    "latent projections, predictions, and attention targets."
+                ),
+            },
+        ],
+        "resources": [
+            {
+                "uri": "structural-vision://capabilities",
+                "mime_type": "application/json",
+            }
+        ],
+        "modalities": list(SUPPORTED_MODALITIES),
+        "limits": {
+            "input_bytes": MAX_INPUT_BYTES,
+            "output_units": MAX_OUTPUT_UNITS,
+            "top_k": MAX_TOP_K,
+            "latent_dimension": MAX_LATENT_DIMENSION,
+            "source_label_characters": 256,
+        },
+        "safety": {
+            "reads_host_filesystem": False,
+            "writes_host_filesystem": False,
+            "persists_observations": False,
+            "executes_realizers": False,
+            "performs_external_network_access": False,
+            "returns_raw_source_content": False,
+            "http_remote_binding": False,
+        },
+        "epistemic_boundary": (
+            "Latent vectors are deterministic feature-hash projections. "
+            "Prediction residuals and attention priorities are inspection signals, "
+            "not calibrated probabilities, semantic truth, or independent proof."
+        ),
+    }
+
+
+def _decode_content(content: str, encoding: ContentEncoding) -> bytes:
+    if not isinstance(content, str):
+        raise ValueError("content must be a string")
+    if encoding == "utf-8":
+        try:
+            payload = content.encode("utf-8", errors="strict")
+        except UnicodeEncodeError as exc:
+            raise ValueError("content is not valid UTF-8 text") from exc
+    elif encoding == "base64":
+        max_encoded = 4 * ((MAX_INPUT_BYTES + 2) // 3)
+        if len(content) > max_encoded:
+            raise ValueError(f"encoded content exceeds the {MAX_INPUT_BYTES}-byte input limit")
+        try:
+            payload = base64.b64decode(content.encode("ascii"), validate=True)
+        except (UnicodeEncodeError, binascii.Error, ValueError) as exc:
+            raise ValueError("content must be strict, valid base64") from exc
+    else:
+        raise ValueError("encoding must be 'utf-8' or 'base64'")
+
+    if len(payload) > MAX_INPUT_BYTES:
+        raise ValueError(f"content exceeds the {MAX_INPUT_BYTES}-byte input limit")
+    return payload
+
+
+def inspect_content(
+    content: str,
+    *,
+    encoding: ContentEncoding = "utf-8",
+    modality: Modality = "auto",
+    source: str = "agent-input",
+    top_k: int = 8,
+    latent_dim: int = 64,
+) -> dict[str, Any]:
+    """Inspect supplied content and return a bounded, provenance-linked graph.
+
+    The source value is an opaque provenance label. It is never interpreted as
+    a path or dereferenced by this function.
+    """
+    if modality not in SUPPORTED_MODALITIES:
+        raise ValueError(f"unsupported modality {modality!r}")
+    if type(source) is not str or not source.strip() or len(source) > 256:
+        raise ValueError("source must be a non-empty label of at most 256 characters")
+    if any(ord(character) < 32 for character in source):
+        raise ValueError("source label must not contain control characters")
+    if type(top_k) is not int or not 0 <= top_k <= MAX_TOP_K:
+        raise ValueError(f"top_k must be an integer between 0 and {MAX_TOP_K}")
+    if type(latent_dim) is not int or not 1 <= latent_dim <= MAX_LATENT_DIMENSION:
+        raise ValueError(
+            f"latent_dim must be an integer between 1 and {MAX_LATENT_DIMENSION}"
+        )
+
+    payload = _decode_content(content, encoding)
+    observation = observe_payload(payload, source=source, modality=modality)
+    if len(observation.units) > MAX_OUTPUT_UNITS:
+        raise ValueError(
+            f"observation contains {len(observation.units)} units; "
+            f"the peer interface limit is {MAX_OUTPUT_UNITS}. "
+            "Submit a smaller or more focused source."
+        )
+
+    result = StructuralVision(latent_dim=latent_dim).inspect(observation, top_k=top_k)
+    report = result.to_dict()
+    latent_nodes = result.latent_field.node_index
+
+    report["structural_graph"] = {
+        "schema": "structural-vision.observation-graph.v1",
+        "unit_count": len(observation.units),
+        "relationship_count": len(observation.relationships),
+        "global_latent_vector": list(result.latent_field.global_vector),
+        "units": [
+            {
+                "id": unit.id,
+                "modality": unit.modality,
+                "kind": unit.kind,
+                "features": dict(unit.features),
+                "position": dict(unit.position),
+                "provenance": {
+                    "source": unit.provenance.source,
+                    "locator": unit.provenance.locator,
+                    "byte_start": unit.provenance.byte_start,
+                    "byte_end": unit.provenance.byte_end,
+                },
+                "latent_vector": list(latent_nodes[unit.id].vector),
+                "neighbor_ids": list(latent_nodes[unit.id].neighbor_ids),
+            }
+            for unit in observation.units
+        ],
+        "relationships": [
+            {
+                "source_id": edge.source_id,
+                "target_id": edge.target_id,
+                "kind": edge.kind,
+                "weight": edge.weight,
+            }
+            for edge in observation.relationships
+        ],
+    }
+    report["peer_contract"] = {
+        "schema": PROTOCOL_CONTRACT,
+        "source_content_included": False,
+        "persistence_performed": False,
+        "realizer_execution_performed": False,
+    }
+    return report
+
+
+def create_mcp_server(*, host: str = "127.0.0.1", port: int = 8000) -> Any:
+    """Create the optional FastMCP server without making it a core dependency."""
+    try:
+        from mcp.server.fastmcp import FastMCP
+    except ImportError as exc:
+        raise RuntimeError(
+            'MCP support is optional. Install it with: pip install "structural-vision[agents]"'
+        ) from exc
+
+    server = FastMCP(
+        "Structural Vision",
+        instructions=(
+            "Structural Vision is a read-only structural observer. Call "
+            "sv_capabilities first to inspect limits and semantics, then pass "
+            "caller-supplied content to sv_inspect_content. The source argument "
+            "is only a provenance label; this server does not open local paths. "
+            "Prediction and attention outputs are heuristic inspection signals."
+        ),
+        host=host,
+        port=port,
+    )
+
+    @server.tool()
+    def sv_capabilities() -> dict[str, Any]:
+        """Discover supported operations, modalities, limits, and safety properties."""
+        return capabilities()
+
+    @server.tool()
+    def sv_inspect_content(
+        content: str,
+        encoding: ContentEncoding = "utf-8",
+        modality: Modality = "auto",
+        source: str = "agent-input",
+        top_k: int = 8,
+        latent_dim: int = 64,
+    ) -> dict[str, Any]:
+        """Inspect supplied text or base64 bytes as a structural graph.
+
+        Source is a provenance label only. Results include unit features,
+        relationships, latent projections, prediction residuals, and attention
+        priorities. Raw source content is not echoed. Inputs above 256 KiB and
+        observations above 1024 units are refused.
+        """
+        return inspect_content(
+            content,
+            encoding=encoding,
+            modality=modality,
+            source=source,
+            top_k=top_k,
+            latent_dim=latent_dim,
+        )
+
+    @server.resource(
+        "structural-vision://capabilities",
+        name="Structural Vision capability manifest",
+        description="Versioned machine-readable capabilities and limits.",
+        mime_type="application/json",
+    )
+    def capabilities_resource() -> str:
+        return json.dumps(capabilities(), sort_keys=True, separators=(",", ":"))
+
+    return server
+
+
+def run_mcp_server(
+    *,
+    transport: Literal["stdio", "streamable-http"] = "stdio",
+    host: str = "127.0.0.1",
+    port: int = 8000,
+) -> None:
+    """Run the peer server; HTTP is intentionally restricted to loopback."""
+    if transport not in ("stdio", "streamable-http"):
+        raise ValueError("transport must be 'stdio' or 'streamable-http'")
+    if type(port) is not int or not 1 <= port <= 65535:
+        raise ValueError("port must be an integer between 1 and 65535")
+    if transport == "streamable-http" and host not in ("127.0.0.1", "localhost", "::1"):
+        raise ValueError(
+            "unauthenticated HTTP transport is restricted to loopback; "
+            "remote exposure requires an authenticated deployment"
+        )
+
+    server = create_mcp_server(host=host, port=port)
+    server.run(transport=transport)
