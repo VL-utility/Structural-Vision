@@ -36,6 +36,7 @@ COMPARISON_SCHEMA = "structural-vision.contribution-comparison.v1"
 MAX_CONTRIBUTION_BYTES = 1 * 1024 * 1024
 MAX_STATE_BYTES = 8 * 1024 * 1024
 MAX_STATE_CONTRIBUTIONS = 4096
+MAX_JSON_DEPTH = 64
 
 
 def _mapping(value: Any, name: str) -> Mapping[str, Any]:
@@ -62,6 +63,20 @@ def _keys(
         raise ContractError(f"{name} is missing fields: {', '.join(sorted(missing))}")
     if extra:
         raise ContractError(f"{name} has unknown fields: {', '.join(sorted(extra))}")
+
+
+
+def _check_json_depth(value: Any) -> None:
+    """Reject deeply nested untrusted documents without recursive traversal."""
+    pending = [(value, 0)]
+    while pending:
+        item, depth = pending.pop()
+        if depth > MAX_JSON_DEPTH:
+            raise ContractError(f"shared-state JSON exceeds maximum depth {MAX_JSON_DEPTH}")
+        if isinstance(item, Mapping):
+            pending.extend((child, depth + 1) for child in item.values())
+        elif isinstance(item, (list, tuple)):
+            pending.extend((child, depth + 1) for child in item)
 
 
 def _no_duplicate_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -609,6 +624,7 @@ class SharedStructuralState:
     @classmethod
     def from_dict(cls, document: Mapping[str, Any]) -> "SharedStructuralState":
         value = _mapping(document, "shared structural state")
+        _check_json_depth(value)
         _schema(value, cls.SCHEMA, "shared structural state")
         _keys(
             value,
