@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass
+from fractions import Fraction
 from typing import Any, Sequence
 
 from .affine_observer import PrimeField, Vector
@@ -212,7 +213,18 @@ class Polynomial:
             coefficient, raw_exponents = record
             if isinstance(raw_exponents, (str, bytes)):
                 raise ValueError("monomial exponents must be a coordinate sequence")
-            terms.append((tuple(raw_exponents), field.coerce(coefficient)))
+            normalized_exponents: list[int] = []
+            for exponent in raw_exponents:
+                if isinstance(exponent, bool) or isinstance(exponent, float):
+                    raise TypeError("monomial exponents must be exact non-negative integers")
+                if isinstance(exponent, Fraction):
+                    if exponent.denominator != 1:
+                        raise ValueError("monomial exponents must be exact non-negative integers")
+                    exponent = exponent.numerator
+                if type(exponent) is not int or exponent < 0:
+                    raise ValueError("monomial exponents must be exact non-negative integers")
+                normalized_exponents.append(exponent)
+            terms.append((tuple(normalized_exponents), field.coerce(coefficient)))
         return cls(prime, state_dimension, tuple(terms))
 
     @property
