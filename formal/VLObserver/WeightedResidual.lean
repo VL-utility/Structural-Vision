@@ -1,19 +1,19 @@
-import Mathlib.Data.Rat.Basic
 import VLObserver.ObserverQuotient
 
 namespace VLObserver
 
-universe u v w
+universe u v w x
 
-/-- A residual observer factors a scalar state output through coordinates and
+/-- A residual observer factors a state output through coordinates and
 represents every state transition by an action on those coordinates. -/
 structure WeightedResidualContract
-    (State : Type u) (Action : Type v) (Coordinate : Type w) where
+    (State : Type u) (Action : Type v) (Coordinate : Type w)
+    (Output : Type x) where
   step : State → Action → State
   coordinate : State → Coordinate
   advance : Action → Coordinate → Coordinate
-  observe : State → ℚ
-  readout : Coordinate → ℚ
+  observe : State → Output
+  readout : Coordinate → Output
   outputFactors : ∀ state, observe state = readout (coordinate state)
   transitionCommutes :
     ∀ state action, coordinate (step state action) =
@@ -36,8 +36,8 @@ def runResidual
 
 /-- Coordinate dynamics commute with arbitrary finite action sequences. -/
 theorem weightedResidual_run_commutes
-    {State : Type u} {Action : Type v} {Coordinate : Type w}
-    (contract : WeightedResidualContract State Action Coordinate) :
+    {State : Type u} {Action : Type v} {Coordinate : Type w} {Output : Type x}
+    (contract : WeightedResidualContract State Action Coordinate Output) :
     ∀ state word,
       contract.coordinate (runWeighted contract.step state word) =
         runResidual contract.advance (contract.coordinate state) word := by
@@ -62,10 +62,10 @@ theorem weightedResidual_run_commutes
               (contract.advance action (contract.coordinate state)) rest := by
           rw [contract.transitionCommutes]
 
-/-- The reduced-coordinate readout reproduces every future scalar output. -/
+/-- The reduced-coordinate readout reproduces every future output. -/
 theorem weightedResidual_predicts_all_words
-    {State : Type u} {Action : Type v} {Coordinate : Type w}
-    (contract : WeightedResidualContract State Action Coordinate)
+    {State : Type u} {Action : Type v} {Coordinate : Type w} {Output : Type x}
+    (contract : WeightedResidualContract State Action Coordinate Output)
     (state : State) (word : List Action) :
     contract.observe (runWeighted contract.step state word) =
       contract.readout
