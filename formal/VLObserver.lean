@@ -1,4 +1,3 @@
-import Mathlib.Data.Rat.Basic
 import VLObserver.ObserverQuotient
 import VLObserver.BoundedObserverQuotient
 import VLObserver.FiberFactorization
