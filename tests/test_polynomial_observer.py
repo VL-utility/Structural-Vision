@@ -18,7 +18,7 @@ def variable(prime, dimension, index):
     return Polynomial.variable(prime, dimension, index)
 
 
-def poly(prime, dimension, *terms):
+def poly(prime, dimension, terms):
     return Polynomial.from_records(prime, dimension, terms)
 
 
