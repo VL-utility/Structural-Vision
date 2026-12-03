@@ -42,7 +42,7 @@ def test_weighted_ground_binds_exact_realization_and_receipt():
     assert result.moore_state_count == 3
     assert result.receipt.status.value == "exact"
     assert result.receipt.verify()
-    assert result.verify()
+    assert result.verify(document)
     assert result.receipt.source.digest == document.data_ground.source.digest
     assert result.intention.ground.digest == document.ground.ref.digest
     assert result.intention.projection == ("weight",)
@@ -61,7 +61,7 @@ def test_weighted_ground_replays_predictions_and_exact_fraction_outputs():
     for state in document.states:
         assert result.realization.predict(state) == expected[state]
         assert result.realization.verify(result.system, expected)
-    assert result.verify()
+    assert result.verify(document)
 
 
 def test_weighted_ground_preserves_the_zero_rank_case():
@@ -71,7 +71,7 @@ def test_weighted_ground_preserves_the_zero_rank_case():
     assert result.hankel_rank == 0
     assert result.moore_state_count == 1
     assert result.realization.predict("A", ("shift",) * 12) == 0
-    assert result.verify()
+    assert result.verify(document)
 
 
 def test_weighted_ground_distinguishes_linear_rank_from_moore_state_count():
