@@ -66,6 +66,27 @@ The quotient returns state classes, representatives, projected outputs, transiti
 
 Different projections over the same Ground produce different observer and quotient identities. For example, a three-state source may reduce to two parity classes while an identity projection retains all three states.
 
+## Finite-horizon observer
+
+The same Ground can also be observed under an explicit finite action horizon. Calling \`observe(projection, horizon=h)\` requests:
+
+\[
+x\sim_{F,\le h}y
+\iff
+\forall w\in A^{\le h}:
+O_F(\delta^*(x,w))=O_F(\delta^*(y,w)).
+\]
+
+The initial partition (\(h=0\)) preserves only the current projected observation. Each refinement layer adds one more action to the maximum distinguishing word. The result carries the requested horizon, every refinement layer through the effective fixed point, shortest distinguishing words bounded by the requested horizon, and a replay verifier.
+
+A crucial structural distinction: horizon-\(h\) equivalence is not generally a congruence under transitions within the same horizon. One action consumes one unit of remaining observation budget. Consequently, the transition rows in a bounded result map representatives in the horizon-\(h\) partition into block IDs in the horizon-\((h-1)\) partition. They must not be interpreted as transitions between classes of the same horizon.
+
+Refinement stops early when the partition reaches a fixed point. The requested horizon remains in the intention and receipt; the effective refinement depth is reported separately. This makes very large requested horizons safe without silently changing the declared request.
+
+A bounded intention uses \`ObserverIntention.horizon=h\`, an observation declaration with \`equivalence="action-words-up-to-horizon"\`, and a horizon-specific representation identity. Its receipt is marked \`BOUNDED\` and names the maximum action-word length in its evidence scope. This is deliberately distinct from the all-future quotient, which uses \`horizon=None\`, \`EXACT\`, and the all-finite-words evidence scope.
+
+The bounded implementation is available as \`minimize_bounded_future_observer(system, horizon)\`; the source-bound workflow exposes it through \`FiniteGroundDocument.observe(..., horizon=h)\`. The Lean counterpart in \`formal/VLObserver/BoundedObserverQuotient.lean\` proves the adjacent-layer transition law.
+
 ## Resource accounting and receipts
 
 The finite observer workflow records measured latency and source bytes read. These dimensions are enforced against the intention's declared budget. Other ResourceVector dimensions remain available to realizers that expose corresponding measurements. The receipt records which dimensions were measured and enforced.
