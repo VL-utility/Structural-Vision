@@ -71,6 +71,14 @@ from .finite_observer import (
     FiniteGroundRefused,
     FiniteObserverResult,
 )
+from .weighted_observer import (
+    WeightedResidualRealization,
+    weighted_residual_realization,
+)
+from .weighted_ground import (
+    FiniteWeightedObserverResult,
+    observe_weighted_field,
+)
 from .model_ground import (
     DTYPE_BITS,
     DTYPE_WIDTHS,
@@ -397,6 +405,8 @@ __all__ = [
     "FiniteGroundRefused",
     "FiniteObservationSystem",
     "FiniteObserverResult",
+    "FiniteWeightedObserverResult",
+    "WeightedResidualRealization",
     "FutureObservationQuotient",
     "GroundRef",
     "GroundSpec",
@@ -489,6 +499,8 @@ __all__ = [
     "minimize_future_observer",
     "minimize_bounded_future_observer",
     "observe_payload",
+    "observe_weighted_field",
+    "weighted_residual_realization",
     "ContributionComparison",
     "PeerIdentity",
     "SharedStructuralState",
