@@ -66,6 +66,18 @@ class FiniteWeightedObserverResult:
             or self.receipt.intention.digest != self.intention.digest
             or self.intention.ground.digest != document.ground.ref.digest
             or self.intention.subject.digest != document.data_ground.source.digest
+            or self.intention.task != "realize-weighted-future-residual"
+            or self.intention.projection != (self.field,)
+            or self.intention.action_alphabet != document.actions
+            or self.intention.coordinate_domain != "finite-action-word.v1"
+            or self.intention.horizon is not None
+            or thaw_json(self.intention.observation) != {
+                "kind": "weighted-future-residual",
+                "field": self.field,
+                "semantics": "exact-rational",
+                "equivalence": "all-finite-action-words",
+            }
+            or self.receipt.status is not EpistemicStatus.EXACT
         ):
             return False
         if self.field not in document.output_fields:
