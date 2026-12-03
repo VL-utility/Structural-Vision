@@ -255,6 +255,26 @@ class AffineGroundDocument:
         )
 
 
+    def diagnose_affine_observations(
+        self,
+        required_observation,
+        *,
+        budget: ResourceVector | None = None,
+        realizer: RealizerSpec | None = None,
+        intention: ObserverIntention | None = None,
+    ):
+        """Return exact hidden-state witnesses for requested unobservable rows."""
+        from .affine_diagnosis import diagnose_affine_observations
+
+        return diagnose_affine_observations(
+            self,
+            required_observation,
+            budget=budget,
+            realizer=realizer,
+            intention=intention,
+        )
+
+
 def _affine_witnesses(
     quotient: AffineObservableQuotient,
 ) -> tuple[str, ...]:

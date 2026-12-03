@@ -10,6 +10,9 @@ The weighted residual contract is in `VLObserver/WeightedResidual.lean`. It stat
 
 The affine observer contract is in \`VLObserver/AffineObserver.lean\`. Its quotient transition has an explicit action-specific bias term. The Lean proof establishes that the projection of a source trajectory equals the trajectory of the affine quotient for every ordered finite action word, and that a factored observation is consequently preserved. The concrete prime-field basis and matrix identities are constructed and replay-checked in Python.
 
+
+The affine dual-obstruction contract is in `VLObserver/AffineObstruction.lean`. It formalizes that a state-difference witness annihilated by every current observer factor, but separated by a requested target, rules out any factorization through the current coordinates. The sensor contract isolates the necessary nonzero-pairing condition without claiming that one such condition is sufficient for a full sensor plan.
+
 ## Build
 
 The project is pinned to Lean 4.36.0:

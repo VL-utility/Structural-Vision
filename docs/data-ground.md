@@ -222,6 +222,40 @@ The receipt certifies an optimal plan only relative to the supplied candidate se
 
 The example at examples/affine_sensor_planning.py shows a hybrid sensor that becomes sufficient only after closure under a shear action. Its direct row does not itself span the whole target, but the action reveals the missing coordinate.
 
+## Dual obstructions and sensor-acquisition constraints
+
+An affine observer quotient gives a positive factorization result when a requested observation row belongs to its action-closed row space. The dual diagnostic now gives a constructive negative certificate when it does not.
+
+Let (B) be the closed observer basis and (r) a requested row. The implementation finds a canonical state-difference direction (v) over the same prime field such that
+
+[
+Bv=0,qquad rv=1.
+]
+
+The first identity means that the current observer cannot distinguish (x) from (x+v). Because (B) is closed under every declared action pullback, it also cannot distinguish the two trajectories after any finite action word. Affine biases cancel when taking the difference between the two trajectories. The second identity proves that the requested target observation does distinguish this pair. This is an exact non-factorization witness, not a probabilistic or finite-horizon failure.
+
+Each obstruction can be translated into a necessary sensor-acquisition constraint: at least one new sensor row (c) must satisfy (cv
+e0) to distinguish the particular pair certified by (v). This is necessary for resolving that obstruction, but it is not by itself sufficient to recover every target row. The exhaustive affine sensor-subset planner remains the complete sufficiency and optimality check.
+
+Use the source-bound method:
+
+~~~python
+diagnosis = document.diagnose_affine_observations(
+    required_observation=((0, 1), (1, 0))
+)
+assert diagnosis.verify(document)
+
+for obstruction in diagnosis.obstructions:
+    constraint = obstruction.acquisition_constraint
+    assert constraint.verify(diagnosis.quotient)
+    print("unseen direction:", obstruction.invisible_direction)
+    print("target row:", obstruction.target_row)
+~~~
+
+The diagnosis has an EXACT receipt because it exactly characterizes factorization against the declared affine Ground. It binds the source, JSON lens, Ground revision, requested rows, quotient identity, normalized nullspace witnesses, and the associated necessary sensor constraints. Verification rebuilds the quotient and every witness from the source document.
+
+The Lean companion `VLObserver/AffineObstruction.lean` formalizes the abstract separation principle: a witness annihilated by every current factor but not by the requested target rules out any factorization through those coordinates. It also states the corresponding necessary condition for an additional sensor.
+
 ## Resource accounting and receipts
 
 The finite observer workflow records measured latency and source bytes read. These dimensions are enforced against the intention's declared budget. Other ResourceVector dimensions remain available to realizers that expose corresponding measurements. The receipt records which dimensions were measured and enforced.

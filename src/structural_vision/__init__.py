@@ -97,6 +97,15 @@ from .affine_ground import (
     AffineObserverResult,
     observe_affine_ground,
 )
+from .affine_obstruction import (
+    AffineObservationObstruction,
+    AffineSensorAcquisitionConstraint,
+    obstruct_affine_observations,
+)
+from .affine_diagnosis import (
+    AffineObservabilityDiagnosis,
+    diagnose_affine_observations,
+)
 from .affine_measurement import (
     MAX_AFFINE_SENSOR_OPTIONS,
     AffineSensorOption,
@@ -454,6 +463,9 @@ __all__ = [
     "AffineGroundRefused",
     "AffineObservableQuotient",
     "AffineObserverResult",
+    "AffineObservationObstruction",
+    "AffineObservabilityDiagnosis",
+    "AffineSensorAcquisitionConstraint",
     "AffineMeasurementPlanResult",
     "AffineSensorOption",
     "AffineSensorSelection",
@@ -565,6 +577,8 @@ __all__ = [
     "observe_payload",
     "observe_weighted_field",
     "observe_affine_ground",
+    "diagnose_affine_observations",
+    "obstruct_affine_observations",
     "minimum_cost_affine_sensors",
     "plan_affine_sensor_selection",
     "affine_observable_quotient",
