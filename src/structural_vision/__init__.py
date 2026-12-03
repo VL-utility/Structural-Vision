@@ -61,6 +61,10 @@ from .data_ground import (
     build_ipv4_datagram,
 )
 from .engine import InspectionResult, StructuralVision
+from .bounded_quotient import (
+    FiniteHorizonObservationQuotient,
+    minimize_bounded_future_observer,
+)
 from .finite_observer import (
     FINITE_GROUND_SCHEMA,
     FiniteGroundDocument,
@@ -389,6 +393,7 @@ __all__ = [
     "EpistemicStatus",
     "FINITE_GROUND_SCHEMA",
     "FiniteGroundDocument",
+    "FiniteHorizonObservationQuotient",
     "FiniteGroundRefused",
     "FiniteObservationSystem",
     "FiniteObserverResult",
@@ -482,6 +487,7 @@ __all__ = [
     "assemble_tensor_windows",
     "build_ipv4_datagram",
     "minimize_future_observer",
+    "minimize_bounded_future_observer",
     "observe_payload",
     "ContributionComparison",
     "PeerIdentity",

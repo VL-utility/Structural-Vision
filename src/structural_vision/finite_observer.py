@@ -8,6 +8,10 @@ from collections.abc import Mapping, Sequence
 from types import MappingProxyType
 from typing import Any
 
+from .bounded_quotient import (
+    FiniteHorizonObservationQuotient,
+    minimize_bounded_future_observer,
+)
 from .contracts import (
     EpistemicStatus,
     GroundSpec,
@@ -57,7 +61,7 @@ class FiniteObserverResult:
     ground: GroundSpec
     intention: ObserverIntention
     system: FiniteObservationSystem
-    quotient: FutureObservationQuotient
+    quotient: FutureObservationQuotient | FiniteHorizonObservationQuotient
     receipt: ObservationReceipt
     quotient_payload: Mapping[str, Any]
 
@@ -197,8 +201,9 @@ class FiniteGroundDocument:
         budget: ResourceVector | None = None,
         realizer: RealizerSpec | None = None,
         intention: ObserverIntention | None = None,
+        horizon: int | None = None,
     ) -> FiniteObserverResult:
-        """Form and verify the exact coarsest quotient for one output projection."""
+        """Form an exact all-future or explicitly bounded observer quotient."""
         if isinstance(projection, (str, bytes)):
             raise FiniteGroundRefused("projection must be a sequence of observation fields")
         selected = tuple(projection)
@@ -207,24 +212,37 @@ class FiniteGroundDocument:
         if any(type(field) is not str or field not in self.output_fields for field in selected):
             raise FiniteGroundRefused("projection contains an undeclared observation field")
 
+        if horizon is not None and (type(horizon) is not int or horizon < 0):
+            raise FiniteGroundRefused("horizon must be a non-negative integer or None")
+
         if intention is not None:
             if not isinstance(intention, ObserverIntention):
                 raise FiniteGroundRefused("intention must be an ObserverIntention")
             if budget is not None and budget.digest != intention.budget.digest:
                 raise FiniteGroundRefused("explicit budget differs from the supplied intention budget")
+            if horizon is not None and horizon != intention.horizon:
+                raise FiniteGroundRefused("explicit horizon differs from the supplied intention horizon")
             budget_value = intention.budget
-            expected_observation = {
-                "kind": "finite-future-observation",
-                "fields": list(selected),
-                "equivalence": "all-finite-action-words",
-            }
+            requested_horizon = intention.horizon
+            if requested_horizon is None:
+                expected_observation = {
+                    "kind": "finite-future-observation",
+                    "fields": list(selected),
+                    "equivalence": "all-finite-action-words",
+                }
+            else:
+                expected_observation = {
+                    "kind": "finite-horizon-future-observation",
+                    "fields": list(selected),
+                    "equivalence": "action-words-up-to-horizon",
+                    "horizon": requested_horizon,
+                }
             if (
                 intention.ground.digest != self.ground.ref.digest
                 or intention.subject.digest != self.data_ground.source.digest
                 or intention.projection != selected
                 or intention.action_alphabet != self.actions
                 or intention.coordinate_domain != "finite-action-word.v1"
-                or intention.horizon is not None
                 or thaw_json(intention.observation) != expected_observation
             ):
                 raise FiniteGroundRefused("ObserverIntention does not match this finite Ground and projection")
@@ -238,6 +256,7 @@ class FiniteGroundDocument:
                 verification_ops=10_000_000,
                 recovery_ops=1_000_000,
             )
+            requested_horizon = horizon
         if len(self.data_ground.data) > budget_value.bytes_read:
             raise FiniteGroundRefused("observed source exceeds the intention byte-read budget")
 
@@ -257,60 +276,126 @@ class FiniteGroundDocument:
             },
             observations=projected,
         )
-        quotient = minimize_future_observer(system)
+        quotient = (
+            minimize_future_observer(system)
+            if requested_horizon is None
+            else minimize_bounded_future_observer(system, requested_horizon)
+        )
 
         witnesses: list[str] = []
+        witness_records: list[dict[str, Any]] = []
         for left_index, left in enumerate(quotient.representatives):
             for right in quotient.representatives[left_index + 1:]:
                 word = quotient.distinguishing_word(system, left, right)
                 if word is None:
                     raise RuntimeError("distinct quotient classes lack a distinguishing word")
+                witness_record = {"left": left, "right": right, "word": list(word)}
+                witness_records.append(witness_record)
                 witnesses.append(canonical_digest(
                     "structural-vision.distinguishing-word.v1",
-                    {"left": left, "right": right, "word": list(word)},
+                    witness_record,
                 ))
 
+        representation_payload = {
+            "source": self.data_ground.source.to_dict(),
+            "lens": self.lens_view.contract.to_dict(),
+            "projection": list(selected),
+            "outputs": projected,
+        }
+        if requested_horizon is not None:
+            representation_payload["horizon"] = requested_horizon
         representation = RepresentationRef.from_payload(
-            "structural-vision.finite-projected-observation",
+            (
+                "structural-vision.finite-projected-observation"
+                if requested_horizon is None
+                else "structural-vision.finite-horizon-projected-observation"
+            ),
             "1",
+            representation_payload,
+        )
+
+        intention_observation = expected_observation if intention is not None else (
             {
-                "source": self.data_ground.source.to_dict(),
-                "lens": self.lens_view.contract.to_dict(),
-                "projection": list(selected),
-                "outputs": projected,
-            },
+                "kind": "finite-future-observation",
+                "fields": list(selected),
+                "equivalence": "all-finite-action-words",
+            }
+            if requested_horizon is None
+            else {
+                "kind": "finite-horizon-future-observation",
+                "fields": list(selected),
+                "equivalence": "action-words-up-to-horizon",
+                "horizon": requested_horizon,
+            }
         )
         intention_value = intention or ObserverIntention(
             ground=self.ground.ref,
             subject=self.data_ground.source,
-            task="minimize-future-observer",
-            observation={
-                "kind": "finite-future-observation",
-                "fields": list(selected),
-                "equivalence": "all-finite-action-words",
-            },
+            task=(
+                "minimize-future-observer"
+                if requested_horizon is None
+                else "minimize-finite-horizon-observer"
+            ),
+            observation=intention_observation,
             coordinate_domain="finite-action-word.v1",
             projection=selected,
             action_alphabet=self.actions,
-            horizon=None,
+            horizon=requested_horizon,
             budget=budget_value,
             authority_requirements=("read-source", "form-exact-finite-quotient"),
         )
-        result_payload = {
-            "schema": "structural-vision.finite-observer-result.v1",
-            "source_ref_digest": self.data_ground.source.digest,
-            "ground_ref": self.ground.ref.to_dict(),
-            "projection": list(selected),
-            "block_of": [[state, quotient.block_of[state]] for state in self.states],
-            "representatives": list(quotient.representatives),
-            "observations": list(quotient.observations),
-            "transitions": [list(row) for row in quotient.transitions],
-            "actions": list(quotient.actions),
-            "refinement_rounds": quotient.refinement_rounds,
-            "state_count": quotient.state_count,
-            "register_width": quotient.register_width,
-        }
-        output_digest = canonical_digest("structural-vision.finite-observer-output.v1", result_payload)
+        if requested_horizon is None:
+            result_payload = {
+                "schema": "structural-vision.finite-observer-result.v1",
+                "source_ref_digest": self.data_ground.source.digest,
+                "ground_ref": self.ground.ref.to_dict(),
+                "projection": list(selected),
+                "block_of": [[state, quotient.block_of[state]] for state in self.states],
+                "representatives": list(quotient.representatives),
+                "observations": list(quotient.observations),
+                "transitions": [list(row) for row in quotient.transitions],
+                "actions": list(quotient.actions),
+                "refinement_rounds": quotient.refinement_rounds,
+                "state_count": quotient.state_count,
+                "register_width": quotient.register_width,
+            }
+            digest_domain = "structural-vision.finite-observer-output.v1"
+        else:
+            result_payload = {
+                "schema": "structural-vision.finite-horizon-observer-result.v1",
+                "source_ref_digest": self.data_ground.source.digest,
+                "ground_ref": self.ground.ref.to_dict(),
+                "projection": list(selected),
+                "requested_horizon": quotient.horizon,
+                "effective_horizon": quotient.effective_horizon,
+                "partitions": [
+                    {
+                        "remaining_horizon": index,
+                        "block_of": [
+                            [state, partition[state]] for state in self.states
+                        ],
+                        "representatives": list(representatives),
+                        "observations": list(observations),
+                    }
+                    for index, (partition, representatives, observations) in enumerate(
+                        zip(
+                            quotient.partitions,
+                            quotient.representatives_by_horizon,
+                            quotient.observations_by_horizon,
+                        )
+                    )
+                ],
+                "transition_target_horizon": quotient.transition_target_horizon,
+                "transitions_to_previous": [
+                    list(row) for row in quotient.transitions_to_previous
+                ],
+                "actions": list(quotient.actions),
+                "witnesses": witness_records,
+                "state_count": quotient.state_count,
+                "register_width": quotient.register_width,
+            }
+            digest_domain = "structural-vision.finite-horizon-observer-output.v1"
+        output_digest = canonical_digest(digest_domain, result_payload)
         elapsed = time.perf_counter_ns() - started
         measured_resources = ResourceVector(
             latency_ns=elapsed,
@@ -318,32 +403,58 @@ class FiniteGroundDocument:
         )
         if not measured_resources.within(budget_value):
             raise FiniteGroundRefused("observer execution exceeded the declared resource budget")
+        realizer_operations = (
+            ("finite-future-quotient", "shortest-distinguishing-words", "replay-verification")
+            if requested_horizon is None
+            else (
+                "finite-horizon-future-quotient",
+                "shortest-bounded-distinguishing-words",
+                "layered-transition-verification",
+                "replay-verification",
+            )
+        )
         realizer = realizer or RealizerSpec(
             "structural-vision.python-reference",
             "1",
-            ("finite-future-quotient", "shortest-distinguishing-words", "replay-verification"),
+            realizer_operations,
             numerical_semantics="exact-discrete",
             evidence_tier="local",
         )
+        receipt_metadata = {
+            "state_count": len(self.states),
+            "action_count": len(self.actions),
+            "quotient_state_count": quotient.state_count,
+            "witness_pair_count": len(witnesses),
+            "measured_resource_dimensions": ["latency_ns", "bytes_read"],
+            "budget_enforced_dimensions": ["latency_ns", "bytes_read"],
+        }
+        if requested_horizon is not None:
+            receipt_metadata["requested_horizon"] = requested_horizon
+            receipt_metadata["effective_horizon"] = quotient.effective_horizon
+            receipt_metadata["transition_target_horizon"] = quotient.transition_target_horizon
         receipt = ObservationReceipt(
             source=self.data_ground.source,
             representation=representation,
             ground=self.ground.ref,
             intention=intention_value,
             realizer=realizer,
-            status=EpistemicStatus.EXACT,
+            status=(
+                EpistemicStatus.EXACT
+                if requested_horizon is None
+                else EpistemicStatus.BOUNDED
+            ),
             output_digest=output_digest,
-            evidence_scope="complete-finite-total-deterministic-system",
+            evidence_scope=(
+                "complete-finite-total-deterministic-system"
+                if requested_horizon is None
+                else (
+                    "complete-finite-total-deterministic-system;"
+                    f"action-word-length-at-most={requested_horizon}"
+                )
+            ),
             witnesses=tuple(witnesses),
             resources=measured_resources,
-            metadata={
-                "state_count": len(self.states),
-                "action_count": len(self.actions),
-                "quotient_state_count": quotient.state_count,
-                "witness_pair_count": len(witnesses),
-                "measured_resource_dimensions": ["latency_ns", "bytes_read"],
-                "budget_enforced_dimensions": ["latency_ns", "bytes_read"],
-            },
+            metadata=receipt_metadata,
         )
         if not quotient.verify(system) or not receipt.verify():
             raise RuntimeError("finite observer result failed independent verification")
