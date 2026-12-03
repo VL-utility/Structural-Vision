@@ -1,5 +1,7 @@
+import Mathlib.Data.Rat.Basic
 import VLObserver.ObserverQuotient
 import VLObserver.BoundedObserverQuotient
 import VLObserver.FiberFactorization
 import VLObserver.ActionSufficiency
 import VLObserver.GroundTransformations
+import VLObserver.WeightedResidual
