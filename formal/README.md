@@ -1,6 +1,8 @@
 # Formal mathematical kernel
 
-Structural Vision uses Lean 4 for foundational statements about representation, observation, future equivalence, quotient transitions, action sufficiency, and Ground transformations.
+Structural Vision uses Lean 4 for foundational statements about representation, observation, all-future and bounded future equivalence, layered quotient transitions, action sufficiency, and Ground transformations.
+
+The bounded observer development is in `VLObserver/BoundedObserverQuotient.lean`. It defines horizon-indexed future equivalence, proves that equivalence weakens monotonically as the horizon decreases, and gives the transition map from a horizon-(n+1) quotient to the horizon-n quotient. This adjacent-layer map is the correct contract for bounded observers; same-horizon transition closure is not assumed.
 
 ## Build
 
