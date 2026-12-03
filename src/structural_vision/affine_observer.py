@@ -258,11 +258,16 @@ class AffineAction:
     def __post_init__(self) -> None:
         if type(self.name) is not str or not self.name.strip():
             raise ValueError("action name must be a non-empty string")
-        object.__setattr__(
-            self,
-            "matrix",
-            tuple(tuple(row) for row in self.matrix),
-        )
+        if isinstance(self.matrix, (str, bytes)):
+            raise ValueError("action matrix must be a sequence of rows")
+        rows = []
+        for row in self.matrix:
+            if isinstance(row, (str, bytes)):
+                raise ValueError("action matrix rows must be sequences")
+            rows.append(tuple(row))
+        if isinstance(self.bias, (str, bytes)):
+            raise ValueError("action bias must be a coordinate sequence")
+        object.__setattr__(self, "matrix", tuple(rows))
         object.__setattr__(self, "bias", tuple(self.bias))
 
 
