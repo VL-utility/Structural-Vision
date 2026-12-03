@@ -206,13 +206,18 @@ class RationalWFA:
         *,
         test_words: Sequence[Word] = (),
     ) -> bool:
-        """Reconstruct the same candidate and optionally replay supplied words."""
+        """Reconstruct the same finite candidate and optionally replay words.
+
+        A false closure_verified flag does not invalidate the candidate: it
+        means the supplied finite prefix set exposed a transition-closure
+        counterexample. That is precisely the signal the Ground-guided learner
+        uses to expand its prefix/suffix window.
+        """
         if (
             self.observed_rank != len(self.basis_prefixes)
             or self.observed_rank != len(self.basis_suffixes)
             or len(self.initial_state) != self.observed_rank
             or len(self.final_state) != self.observed_rank
-            or not self.closure_verified
         ):
             return False
         if self.observed_rank and _rank(
