@@ -624,30 +624,6 @@ __all__ = [
         realizer: RealizerSpec | None = None,
         intention: ObserverIntention | None = None,
     ):
-        """Plan the least-cost candidate sensor set that recovers the target map."""
-        from .affine_measurement_ground import plan_affine_sensor_selection
-
-        return plan_affine_sensor_selection(
-            self,
-            options,
-            required_observation,
-            max_cost=max_cost,
-            budget=budget,
-            realizer=realizer,
-            intention=intention,
-        )
-
-
-    def plan_affine_sensors(
-        self,
-        options,
-        required_observation,
-        *,
-        max_cost=None,
-        budget: ResourceVector | None = None,
-        realizer: RealizerSpec | None = None,
-        intention: ObserverIntention | None = None,
-    ):
         """Plan the least-cost candidate sensor set that recovers the target."""
         from .affine_measurement_ground import plan_affine_sensor_selection
 
