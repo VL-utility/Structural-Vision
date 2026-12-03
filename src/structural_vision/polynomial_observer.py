@@ -623,9 +623,16 @@ class PolynomialObservableQuotient:
                 if (
                     polynomial.prime != self.prime
                     or polynomial.state_dimension != self.state_dimension
+                    or polynomial.term_count > self.limits.max_terms_per_polynomial
                     or any(
-                        not 0 <= coefficient < self.prime
-                        or any(not 0 <= exponent < self.prime for exponent in monomial)
+                        type(coefficient) is not int
+                        or not 0 <= coefficient < self.prime
+                        or len(monomial) != self.state_dimension
+                        or any(
+                            type(exponent) is not int
+                            or not 0 <= exponent < self.prime
+                            for exponent in monomial
+                        )
                         for monomial, coefficient in polynomial.terms
                     )
                 ):
