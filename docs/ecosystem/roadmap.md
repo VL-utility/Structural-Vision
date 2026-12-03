@@ -69,7 +69,7 @@ Prioritize:
 
 1. Exact finite future-observation quotient and shortest distinguishing words.
 2. [x] Observer-relative finite-horizon quotient and action-sufficiency tests for finite deterministic Grounds; neural Ground composition remains in M6.
-3. Affine observable quotients over prime fields.
+3. [x] Exact affine observable quotients over prime fields, including action-dependent bias projection and source-bound Ground receipts.
 4. [x] Exact all-state rational weighted residual geometry over finite deterministic Grounds; finite prefix/suffix WFA identification and Ground-guided counterexample refinement remain open.
 5. [x] Ground-guided rational Hankel prefix/suffix refinement for finite weighted Grounds, with exact all-word equivalence, shortest distinguishing words, and UNKNOWN on budget exhaustion or stall.
 6. Cost-aware active measurement and predictive description selection.
@@ -91,7 +91,7 @@ Additional domain libraries—projective geometry, Hodge structures, sheaves, sy
 
 **M2 delivered in the first vertical slice:** bounded raw-byte Grounds, five typed lenses, source-linked byte observations, rational JSON, and exact lens tests are merged. Remote tensor/Safetensors acquisition and model graph lenses remain scheduled with M6.
 
-**M3 now includes three exact finite Ground slices: future-observation quotients (all-horizon and bounded-horizon), all-state rational weighted residual geometry, and Ground-guided finite-window WFA refinement challenged by an exact all-word verifier. The Lean kernel formalizes quotient preservation, bounded-horizon layer transitions, and the general residual-coordinate commuting law. Affine observer quotients, cost-aware active measurement, and neural-Ground observer composition remain open.
+**M3 now includes three exact finite Ground slices: future-observation quotients (all-horizon and bounded-horizon), all-state rational weighted residual geometry, and Ground-guided finite-window WFA refinement challenged by an exact all-word verifier. The Lean kernel formalizes quotient preservation, bounded-horizon layer transitions, general residual-coordinate commuting, and affine source/quotient transition commutation with biases. Cost-aware active measurement and neural-Ground observer composition remain open.
 
 ## M4 — Structural memory and replay
 
