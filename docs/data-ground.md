@@ -132,6 +132,42 @@ The example reports the three Moore classes and two-dimensional rational residua
 
 This is an all-state residual realization for a finite deterministic Ground. It is not yet the finite prefix/suffix WFA identification loop, does not infer an external Ground from measurements, and does not establish any neural model's learned weights or numerical operator semantics.
 
+## Ground-guided Hankel identification and counterexample refinement
+
+The all-state weighted residual construction above is an exact realization of the finite Ground's scalar future-output functions. A separate problem is to identify a compact rational WFA from a finite prefix/suffix window, then determine whether that candidate really matches the Ground on every action word.
+
+For finite prefix set \(P\) and suffix set \(S\), the learner forms the rational Hankel block
+
+\[
+H[p,s]=\tau(\delta^*(s_0,p\,s)),
+\qquad p\in P,\ s\in S,
+\]
+
+where \(s_0\) is the selected initial Ground state. Independent rows and columns determine a square core minor. Its exact inverse defines the candidate initial vector, final vector, and rational action matrices. The finite window is a hypothesis, not an all-word certificate. Sampled transition-closure witnesses are retained even when they expose an unresolved candidate.
+
+The independent equivalence verifier combines the Ground's all-state residual realization with the candidate WFA as a direct-sum difference system. It closes the reachable rational row span from the selected initial state. Every newly reached independent vector is checked against the output-difference functional before dependence pruning. A nonzero value returns a shortest distinguishing action word. If the functional vanishes on the entire invariant span, every possible finite action word has zero difference and the candidate is certified for that selected initial state.
+
+The refinement loop adds every prefix and suffix of the shortest counterexample, rebuilds the finite Hankel candidate, checks that sampled rank has not decreased, and challenges it again. A same-rank expansion may still change a candidate, so it is allowed to continue while new prefix or suffix coordinates are added. It reports:
+
+- **CERTIFIED**: exact all-word equivalence from the selected initial Ground state.
+- **BUDGET_EXHAUSTED**: a counterexample still disproves the candidate when the refinement limit is reached.
+- **STALLED**: a counterexample remains, but its prefixes and suffixes add no new window coordinates.
+
+Only CERTIFIED receives an EXACT receipt. The other two outcomes receive UNKNOWN status and preserve the counterexample. Neither a training-window fit nor a finite holdout match is treated as proof.
+
+Use the source-bound method:
+
+~~~python
+result = document.refine_weighted(
+    "weight",
+    initial_state="s0",
+    max_refinements=12,
+)
+assert result.verify(document)
+~~~
+
+The result binds the selected field, initial state, finite Ground, prefix/suffix window, candidate matrices, every refinement step, the final counterexample or all-word status, and the source receipt. Verification re-derives the scalar field from the original JSON-lens view and replays the whole refinement sequence. Its theorem is relative to the declared finite Ground and chosen initial state; it does not establish that an external physical system is faithfully modelled by that Ground.
+
 ## Resource accounting and receipts
 
 The finite observer workflow records measured latency and source bytes read. These dimensions are enforced against the intention's declared budget. Other ResourceVector dimensions remain available to realizers that expose corresponding measurements. The receipt records which dimensions were measured and enforced.
