@@ -403,17 +403,20 @@ class FiniteGroundDocument:
         )
         if not measured_resources.within(budget_value):
             raise FiniteGroundRefused("observer execution exceeded the declared resource budget")
-        realizer = realizer or RealizerSpec(
-            "structural-vision.python-reference",
-            "1",
-            (
-                "finite-future-quotient",
-                "shortest-distinguishing-words",
+        realizer_operations = (
+            ("finite-future-quotient", "shortest-distinguishing-words", "replay-verification")
+            if requested_horizon is None
+            else (
                 "finite-horizon-future-quotient",
                 "shortest-bounded-distinguishing-words",
                 "layered-transition-verification",
                 "replay-verification",
-            ),
+            )
+        )
+        realizer = realizer or RealizerSpec(
+            "structural-vision.python-reference",
+            "1",
+            realizer_operations,
             numerical_semantics="exact-discrete",
             evidence_tier="local",
         )
