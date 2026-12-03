@@ -256,6 +256,59 @@ The diagnosis has an EXACT receipt because it exactly characterizes factorizatio
 
 The Lean companion `VLObserver/AffineObstruction.lean` formalizes the abstract separation principle: a witness annihilated by every current factor but not by the requested target rules out any factorization through those coordinates. It also states the corresponding necessary condition for an additional sensor.
 
+## Exact nonlinear polynomial Koopman observers
+
+The affine observer above treats state transitions as affine maps. A more general exact slice is available when the state carrier is a finite prime-field vector space and each action is declared by polynomial coordinate functions.
+
+For prime (p), the carrier is (X=\mathrm{GF}(p)^n). Its scalar-valued polynomial functions have unique reduced representatives in the finite quotient algebra
+
+\[
+R_p=\mathrm{GF}(p)[x_0,\ldots,x_{n-1}]/(x_0^p-x_0,\ldots,x_{n-1}^p-x_{n-1}),
+\]
+
+so each variable exponent can be reduced to (0,\ldots,p-1). A declared action is a polynomial map (F_a:X\to X). Its Koopman pullback on observables is
+
+\[
+U_a(f)=f\circ F_a.
+\]
+
+The key distinction is that (F_a) may be nonlinear in the state coordinates, while (U_a) is linear on the finite-dimensional function space: composition distributes over pointwise addition and scalar multiplication. Starting from selected observations (h_1,\ldots,h_m), the observer computes the smallest span closed under every (U_a):
+
+\[
+\mathcal K=\operatorname{span}_{\mathrm{GF}(p)}\{U_w h_j: w\in A^*,\ 1\le j\le m\}.
+\]
+
+For a basis feature vector (\phi(x)), the result carries exact action matrices (M_a) and an observation decoder (D):
+
+\[
+\phi(F_a(x))=M_a\phi(x),\qquad
+(h_1(x),\ldots,h_m(x))^T=D\phi(x).
+\]
+
+Thus feature evolution reproduces the declared observations after every finite action word. The source carrier remains symbolic: the algorithm does not enumerate the (p^n) states. The source-bound schema is structural-vision.polynomial-ground.v1; construct a document with PolynomialGroundDocument.from_data_ground(...) and call document.observe_polynomial(...).
+
+### Feature rank is not the number of behaviour classes
+
+Consider the nonlinear action (F(x,y)=(x,xy)) over GF(2), with observation (h(x,y)=y). Its pullbacks satisfy (U(h)=xy) and (U(xy)=xy), so the invariant function span has rank two. Yet the four source states fall into three distinct future-observation classes: the state with (x=0,y=1) is observed as one now and zero next; the state with (x=1,y=1) remains observed as one; states with (y=0) remain observed as zero. The rank of a linear feature representation and the cardinality of the exact Moore quotient therefore describe different aspects of the same observer.
+
+### Exactness and limits
+
+The implementation uses sparse canonical polynomial terms and exact prime-field arithmetic. Its default guards are prime at most 257, state dimension at most 64, at most 16 actions and 64 requested observations, feature rank at most 512, at most 20,000 terms per polynomial, at most 200,000 terms across the basis, and at most 5,000,000 charged symbolic work units. Each limit is explicit and configurable. Exceeding a limit refuses the construction; it never truncates the basis and never marks a partial span as exact.
+
+The work units count declared symbolic multiplication and sparse-elimination charges. They are not CPU instruction counts or latency guarantees. The memory figure in the result is a deterministic encoded-structure estimate, not process RSS. The ObservationReceipt records source identity, selected observation names, polynomial Ground, basis, action matrices, decoder, construction work, independent verification work, and the budget used.
+
+This exact closure can still be exponentially large. E-CPU's PFG-001 polynomial-flow experiment provides a useful warning: a simple modular increment source can require an exponentially growing scalar observable recurrence for a particular readout, even though direct arithmetic is efficient. Therefore an exact polynomial Koopman observer is a representation capability, not a promise that every nonlinear system has a compact representation. Future work should compare direct execution, exact polynomial closure, factored/switching closure, and learned or conventional models under the same acquisition, verification, memory, and recovery costs.
+
+The Lean companion in formal/VLObserver/PolynomialKoopman.lean proves that precomposition by any declared state action preserves pointwise addition and scalar multiplication of observables. The general residual-coordinate theorem then gives the all-word feature-dynamics law. The Python implementation constructs and replays the concrete sparse basis and its finite-field matrices.
+
+Run the source-bound example:
+
+~~~bash
+python examples/polynomial_koopman_observer.py
+~~~
+
+This slice handles fully declared polynomial maps and exact finite-field observations. It does not infer an unknown nonlinear transition law from arbitrary measurement traces, discover a minimal polynomial Ground from black-box samples, or provide a general efficient reachability/decision procedure.
+
 ## Resource accounting and receipts
 
 The finite observer workflow records measured latency and source bytes read. These dimensions are enforced against the intention's declared budget. Other ResourceVector dimensions remain available to realizers that expose corresponding measurements. The receipt records which dimensions were measured and enforced.
