@@ -468,3 +468,23 @@ class FiniteGroundDocument:
             receipt=receipt,
             quotient_payload=result_payload,
         )
+
+
+    def observe_weighted(
+        self,
+        field: str,
+        *,
+        budget: ResourceVector | None = None,
+        realizer: RealizerSpec | None = None,
+        intention: ObserverIntention | None = None,
+    ):
+        """Form an exact rational all-future residual realization for one scalar field."""
+        from .weighted_ground import observe_weighted_field
+
+        return observe_weighted_field(
+            self,
+            field,
+            budget=budget,
+            realizer=realizer,
+            intention=intention,
+        )
