@@ -25,10 +25,10 @@ def four_cycle_document():
             "s3": {"advance": "s0"},
         },
         "observations": {
-            "s0": {"weight": 1, "tag": "same"},
-            "s1": {"weight": 2, "tag": "same"},
-            "s2": {"weight": 3, "tag": "same"},
-            "s3": {"weight": 4, "tag": "same"},
+            "s0": {"weight": 1, "tag": "same", "constant": 7},
+            "s1": {"weight": 2, "tag": "same", "constant": 7},
+            "s2": {"weight": 3, "tag": "same", "constant": 7},
+            "s3": {"weight": 4, "tag": "same", "constant": 7},
         },
     }
     raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
@@ -88,11 +88,11 @@ def test_zero_budget_keeps_disproved_candidate_unknown_and_receipted():
 
 def test_constant_scalar_field_certifies_without_refinement():
     document = four_cycle_document()
-    result = document.refine_weighted("tag", initial_state="s0")
+    result = document.refine_weighted("constant", initial_state="s0")
 
     assert result.status is GroundGuidedStatus.CERTIFIED
     assert result.refinements_used == 0
-    assert result.model.predict(("advance",) * 100) == Fraction(0) if False else True
+    assert result.model.predict(("advance",) * 100) == Fraction(7)
     assert result.verify(document)
 
 
