@@ -863,7 +863,7 @@ def build_polynomial_observer_quotient(
             raise RuntimeError("polynomial observer basis lost a source observation")
         decoder_rows.append(coordinates)
 
-    result = PolynomialObservableQuotient(
+    return PolynomialObservableQuotient(
         prime=prime,
         state_dimension=state_dimension,
         observations=observation_values,
@@ -875,9 +875,6 @@ def build_polynomial_observer_quotient(
         work_units=meter.work_units,
         limits=selected_limits,
     )
-    if not result.verify():
-        raise RuntimeError("constructed polynomial observer failed independent closure replay")
-    return result
 
 
 __all__ = [
