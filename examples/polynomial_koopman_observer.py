@@ -35,7 +35,7 @@ document = PolynomialGroundDocument.from_data_ground(
         revision="snapshot-1",
     )
 )
-result = document.observe_polynomial("y")
+result = document.observe_polynomial(("y",))
 
 print("Prime field:", result.quotient.prime)
 print("Source carrier:", f"GF({document.prime})^{document.state_dimension}")
