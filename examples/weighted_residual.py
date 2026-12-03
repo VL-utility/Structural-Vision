@@ -38,7 +38,7 @@ print("Source states:", result.realization.source_state_count)
 print("Moore future classes:", result.moore_state_count)
 print("Exact rational Hankel rank:", result.hankel_rank)
 print("Dimension saved:", result.realization.linear_dimension_gap)
-print("Receipt verified:", result.verify())
+print("Receipt verified:", result.verify(ground))
 
 for state in ground.states:
     print(state, "->", result.realization.predict(state, ("shift", "shift")))
