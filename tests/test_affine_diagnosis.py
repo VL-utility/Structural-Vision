@@ -98,6 +98,7 @@ def test_ground_diagnosis_tampering_with_payload_intention_or_witness_fails():
     altered_witness = replace(
         result.receipt,
         witnesses=(),
+        receipt_digest="",
     )
     assert not replace(result, receipt=altered_witness).verify(document)
 
