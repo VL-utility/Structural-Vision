@@ -191,7 +191,7 @@ def test_forged_optimality_trace_or_selection_fails_replay():
         state_dimension=2,
         base_observation=((1, 0),),
         actions=(
-            AffineAction("mix", ((1, 1), (0, 1)), (0, 0)),
+            AffineAction("identity", ((1, 0), (0, 1)), (0, 0)),
         ),
         options=(
             AffineSensorOption("hidden", ((0, 1),), 3),
