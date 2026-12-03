@@ -70,7 +70,7 @@ Prioritize:
 1. Exact finite future-observation quotient and shortest distinguishing words.
 2. [x] Observer-relative finite-horizon quotient and action-sufficiency tests for finite deterministic Grounds; neural Ground composition remains in M6.
 3. Affine observable quotients over prime fields.
-4. Exact rational weighted Hankel realization and residual geometry.
+4. [x] Exact all-state rational weighted residual geometry over finite deterministic Grounds; finite prefix/suffix WFA identification and Ground-guided counterexample refinement remain open.
 5. Counterexample-guided basis and observer refinement.
 6. Cost-aware active measurement and predictive description selection.
 7. Typed obstruction and diagnostic-to-constraint translation.
@@ -91,7 +91,7 @@ Additional domain libraries—projective geometry, Hodge structures, sheaves, sy
 
 **M2 delivered in the first vertical slice:** bounded raw-byte Grounds, five typed lenses, source-linked byte observations, rational JSON, and exact lens tests are merged. Remote tensor/Safetensors acquisition and model graph lenses remain scheduled with M6.
 
-**M3 delivered in its first exact domain:** finite future-observation quotient, shortest distinguishing words, replay verification, and Lean preservation/action-sufficiency theorem library are merged. Affine observer quotients, rational Hankel realization, counterexample-guided refinement, and active measurement remain next.
+**M3 delivered in its first exact domain:** finite future-observation quotient, shortest distinguishing words, replay verification, and Lean preservation/action-sufficiency theorem library are merged. Affine observer quotients, finite-window WFA identification, Ground-guided counterexample refinement, and active measurement remain next.
 
 ## M4 — Structural memory and replay
 
