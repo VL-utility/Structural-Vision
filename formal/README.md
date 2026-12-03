@@ -4,6 +4,9 @@ Structural Vision uses Lean 4 for foundational statements about representation, 
 
 The bounded observer development is in `VLObserver/BoundedObserverQuotient.lean`. It defines horizon-indexed future equivalence, proves that equivalence weakens monotonically as the horizon decreases, and gives the transition map from a horizon-(n+1) quotient to the horizon-n quotient. This adjacent-layer map is the correct contract for bounded observers; same-horizon transition closure is not assumed.
 
+
+The weighted residual contract is in `VLObserver/WeightedResidual.lean`. It states two separate laws: scalar outputs factor through residual coordinates, and every source transition commutes with an action on those coordinates. An induction proves that the reduced-coordinate system reproduces the source output after every finite action word. The Python implementation additionally constructs the minimal exact rational invariant span and checks its matrix identities.
+
 ## Build
 
 The project is pinned to Lean 4.36.0:
