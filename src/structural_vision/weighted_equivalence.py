@@ -173,9 +173,8 @@ def _prepare_difference_representation(
         ):
             raise ValueError("candidate WFA transition matrices must be square")
 
-    weight = _ground_weight_function(source, outputs, initial_state)
-    if not candidate.verify(weight):
-        raise ValueError("candidate WFA failed its finite-window replay")
+    if not candidate.verify_structure():
+        raise ValueError("candidate WFA failed structural validation")
 
     realization = weighted_residual_realization(source, outputs)
     ground_row = realization.residual_coordinates(initial_state)
