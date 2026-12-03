@@ -597,7 +597,12 @@ class PolynomialObservableQuotient:
         """Use a queue-based closure replay and direct polynomial identities."""
         try:
             if (
-                not 1 <= self.state_dimension <= MAX_POLYNOMIAL_STATE_DIMENSION
+                type(self.work_units) is not int
+                or self.work_units < 0
+                or not isinstance(self.limits, PolynomialObserverLimits)
+                or not 2 <= self.prime <= MAX_POLYNOMIAL_PRIME
+                or not 1 <= self.state_dimension <= MAX_POLYNOMIAL_STATE_DIMENSION
+                or not 1 <= len(self.observations) <= MAX_POLYNOMIAL_OBSERVATIONS
                 or len(self.actions) > MAX_POLYNOMIAL_ACTIONS
                 or len(self.observations) > MAX_POLYNOMIAL_OBSERVATIONS
                 or len(self.basis) > self.limits.max_features
@@ -605,8 +610,7 @@ class PolynomialObservableQuotient:
                 or len(self.observation_decoder) != len(self.observations)
             ):
                 return False, 0
-            field = PrimeField(self.prime)
-            del field
+            PrimeField(self.prime)
             for polynomial in (
                 self.observations
                 + self.basis
@@ -768,6 +772,14 @@ def build_polynomial_observer_quotient(
 ) -> PolynomialObservableQuotient:
     """Construct the exact action-closed span of selected polynomial functions."""
     selected_limits = limits or PolynomialObserverLimits()
+    if not isinstance(selected_limits, PolynomialObserverLimits):
+        raise TypeError("limits must be a PolynomialObserverLimits")
+    if (
+        type(state_dimension) is not int
+        or not 1 <= state_dimension <= MAX_POLYNOMIAL_STATE_DIMENSION
+    ):
+        raise ValueError("state_dimension is outside the polynomial observer limit")
+    PrimeField(prime)
     if isinstance(observations, (str, bytes)) or isinstance(actions, (str, bytes)):
         raise ValueError("observations and actions must be sequences")
     observation_values = tuple(observations)
@@ -851,7 +863,7 @@ def build_polynomial_observer_quotient(
             raise RuntimeError("polynomial observer basis lost a source observation")
         decoder_rows.append(coordinates)
 
-    return PolynomialObservableQuotient(
+    result = PolynomialObservableQuotient(
         prime=prime,
         state_dimension=state_dimension,
         observations=observation_values,
@@ -863,6 +875,9 @@ def build_polynomial_observer_quotient(
         work_units=meter.work_units,
         limits=selected_limits,
     )
+    if not result.verify():
+        raise RuntimeError("constructed polynomial observer failed independent closure replay")
+    return result
 
 
 __all__ = [
