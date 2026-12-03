@@ -258,38 +258,38 @@ The Lean companion `VLObserver/AffineObstruction.lean` formalizes the abstract s
 
 ## Exact nonlinear polynomial Koopman observers
 
-The affine observer above treats state transitions as affine maps. A more general exact slice is available when the state carrier is a finite prime-field vector space and each action is declared by polynomial coordinate functions.
+The affine observer treats state transitions as affine maps. A more general exact slice is available when the source carrier is a finite prime-field vector space and each action is declared by polynomial coordinate functions.
 
-For prime (p), the carrier is (X=\mathrm{GF}(p)^n). Its scalar-valued polynomial functions have unique reduced representatives in the finite quotient algebra
+For a prime p, the carrier is GF(p)^n. Its scalar-valued polynomial functions have unique reduced representatives in the finite quotient algebra
 
 \[
 R_p=\mathrm{GF}(p)[x_0,\ldots,x_{n-1}]/(x_0^p-x_0,\ldots,x_{n-1}^p-x_{n-1}),
 \]
 
-so each variable exponent can be reduced to (0,\ldots,p-1). A declared action is a polynomial map (F_a:X\to X). Its Koopman pullback on observables is
+so each variable exponent is reduced to the range 0 through p-1. A declared action is a polynomial map F_a from the carrier to itself. Its Koopman pullback on observables is
 
 \[
 U_a(f)=f\circ F_a.
 \]
 
-The key distinction is that (F_a) may be nonlinear in the state coordinates, while (U_a) is linear on the finite-dimensional function space: composition distributes over pointwise addition and scalar multiplication. Starting from selected observations (h_1,\ldots,h_m), the observer computes the smallest span closed under every (U_a):
+The key distinction is that F_a may be nonlinear in the state coordinates, while U_a is linear on the finite-dimensional function space: composition distributes over pointwise addition and scalar multiplication. Starting from selected observations h_1 through h_m, the observer computes the smallest span closed under every action pullback:
 
 \[
 \mathcal K=\operatorname{span}_{\mathrm{GF}(p)}\{U_w h_j: w\in A^*,\ 1\le j\le m\}.
 \]
 
-For a basis feature vector (\phi(x)), the result carries exact action matrices (M_a) and an observation decoder (D):
+For a basis feature vector phi(x), the result carries exact action matrices M_a and an observation decoder D:
 
 \[
 \phi(F_a(x))=M_a\phi(x),\qquad
 (h_1(x),\ldots,h_m(x))^T=D\phi(x).
 \]
 
-Thus feature evolution reproduces the declared observations after every finite action word. The source carrier remains symbolic: the algorithm does not enumerate the (p^n) states. The source-bound schema is structural-vision.polynomial-ground.v1; construct a document with PolynomialGroundDocument.from_data_ground(...) and call document.observe_polynomial(...).
+Thus feature evolution reproduces the declared observations after every finite action word. The source carrier remains symbolic: the algorithm does not enumerate the p^n states. The source-bound schema is structural-vision.polynomial-ground.v1. Construct a document with PolynomialGroundDocument.from_data_ground(...) and call document.observe_polynomial(...).
 
 ### Feature rank is not the number of behaviour classes
 
-Consider the nonlinear action (F(x,y)=(x,xy)) over GF(2), with observation (h(x,y)=y). Its pullbacks satisfy (U(h)=xy) and (U(xy)=xy), so the invariant function span has rank two. Yet the four source states fall into three distinct future-observation classes: the state with (x=0,y=1) is observed as one now and zero next; the state with (x=1,y=1) remains observed as one; states with (y=0) remain observed as zero. The rank of a linear feature representation and the cardinality of the exact Moore quotient therefore describe different aspects of the same observer.
+Consider the nonlinear action F(x,y)=(x,xy) over GF(2), with observation h(x,y)=y. Its pullbacks satisfy U(h)=xy and U(xy)=xy, so the invariant function span has rank two. Yet the four source states fall into three distinct future-observation classes: the state (0,1) is observed as one now and zero next; the state (1,1) remains observed as one; states with y=0 remain observed as zero. The rank of a linear feature representation and the cardinality of the exact Moore quotient therefore describe different aspects of the same observer.
 
 ### Exactness and limits
 
