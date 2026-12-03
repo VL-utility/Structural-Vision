@@ -479,6 +479,10 @@ def observe_affine_ground(
             or intention.projection != ("linear-observation",)
             or intention.action_alphabet != document.action_names
             or intention.horizon is not None
+            or intention.authority_requirements != (
+                "read-source",
+                "construct-exact-affine-observer-quotient",
+            )
             or thaw_json(intention.observation) != expected_observation
         ):
             raise AffineGroundRefused("ObserverIntention does not match this affine Ground")
@@ -544,8 +548,11 @@ def observe_affine_ground(
         "observation-decoder",
         "independent-affine-quotient-replay",
     )
-    if realizer is not None and not set(capabilities).issubset(set(realizer.capabilities)):
-        raise AffineGroundRefused("supplied realizer omits required affine-observer capabilities")
+    if realizer is not None and (
+        not set(capabilities).issubset(set(realizer.capabilities))
+        or realizer.numerical_semantics != "exact-finite-field"
+    ):
+        raise AffineGroundRefused("supplied realizer does not declare the exact affine-observer contract")
     realizer_value = realizer or RealizerSpec(
         "structural-vision.python-prime-field",
         "1",
