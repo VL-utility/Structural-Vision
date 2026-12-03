@@ -176,7 +176,7 @@ def test_zero_observation_function_has_zero_dimensional_feature_space():
 
     assert result.feature_dimension == 0
     assert result.basis == ()
-    assert result.action_matrices == (((),),)
+    assert result.action_matrices == ((),)
     assert result.observation_decoder == ((),)
     assert result.predict((1, 0), ("rotate",) * 8) == (0,)
     assert result.verify()
@@ -244,19 +244,14 @@ def test_feature_rank_support_work_and_closure_limits_refuse_without_truncation(
 def test_boolean_binary_increment_exposes_exponential_rank_and_budget_refusal():
     # F(x0,...,x3) is four-bit modular increment; observe the highest bit.
     variables = tuple(variable(2, 4, i) for i in range(4))
-    one = Polynomial.one(2, 4)
     coordinates = []
-    carry = one
     for i, bit in enumerate(variables):
-        coordinates.append(bit.add(carry))
-        carry = carry.multiply(
-            bit,
-            meter=__import__(
-                "structural_vision.polynomial_observer",
-                fromlist=["_PolynomialWorkMeter"],
-            )._PolynomialWorkMeter(PolynomialObserverLimits()),
-            limits=PolynomialObserverLimits(),
+        carry = Polynomial(
+            2,
+            4,
+            ((tuple(1 if index < i else 0 for index in range(4)), 1),),
         )
+        coordinates.append(bit.add(carry))
     increment = PolynomialAction("increment", tuple(coordinates))
     highest_bit = variables[3]
     result = build_polynomial_observer_quotient(
