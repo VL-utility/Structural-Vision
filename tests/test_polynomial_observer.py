@@ -315,7 +315,7 @@ def test_polynomial_ring_and_action_shapes_are_strict():
         Polynomial(2, 2, (((1,), 1),))
 
     x = variable(2, 2, 0)
-    with pytest.raises(ValueError, match="coordinate count"):
+    with pytest.raises(ValueError, match="coordinates"):
         build_polynomial_observer_quotient(
             (x,),
             (PolynomialAction("bad", (x,)),),
