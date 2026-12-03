@@ -118,30 +118,32 @@ def test_bounded_quadratic_hypothesis_identifies_a_nonlinear_finite_field_map():
 def test_identification_is_scoped_to_total_degree_hypothesis_class():
     def law(state):
         x, y = state
-        return (x, (x * y) % 2)
+        return ((x + y) % 2, x)
 
+    # Three unisolvent points uniquely determine the affine hypothesis.
+    # The larger quadratic class has one unobserved degree-two direction.
     samples = samples_for(
         law,
-        "quadratic",
-        tuple(product(range(2), repeat=2)),
+        "affine",
+        ((0, 0), (1, 0), (0, 1)),
     )
     linear_result = identify_polynomial_actions(
         samples,
-        ("quadratic",),
+        ("affine",),
         prime=2,
         state_dimension=2,
         max_total_degree=1,
     )
     quadratic_result = identify_polynomial_actions(
         samples,
-        ("quadratic",),
+        ("affine",),
         prime=2,
         state_dimension=2,
         max_total_degree=2,
     )
 
-    assert linear_result.status is PolynomialIdentificationStatus.UNDERDETERMINED
-    assert quadratic_result.status is PolynomialIdentificationStatus.UNIQUE
+    assert linear_result.status is PolynomialIdentificationStatus.UNIQUE
+    assert quadratic_result.status is PolynomialIdentificationStatus.UNDERDETERMINED
     assert linear_result.monomials != quadratic_result.monomials
 
 
@@ -253,7 +255,7 @@ def test_identification_respects_sample_monomial_work_and_witness_budgets():
             max_total_degree=1,
             limits=PolynomialIdentificationLimits(max_work_units=0),
         )
-    with pytest.raises(PolynomialIdentificationRefused, match="witness-search"):
+    with pytest.raises(PolynomialIdentificationRefused, match="distinguishing-input search"):
         identify_polynomial_actions(
             (),
             ("step",),
