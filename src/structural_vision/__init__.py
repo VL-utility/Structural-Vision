@@ -71,6 +71,14 @@ from .finite_observer import (
     FiniteGroundRefused,
     FiniteObserverResult,
 )
+from .weighted_observer import (
+    WeightedResidualRealization,
+    weighted_residual_realization,
+)
+from .weighted_ground import (
+    FiniteWeightedObserverResult,
+    observe_weighted_field,
+)
 from .model_ground import (
     DTYPE_BITS,
     DTYPE_WIDTHS,
