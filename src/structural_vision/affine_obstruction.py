@@ -75,6 +75,8 @@ class AffineSensorAcquisitionConstraint:
 
     def __post_init__(self) -> None:
         PrimeField(self.prime)
+        if type(self.state_dimension) is not int or self.state_dimension < 1:
+            raise ValueError("state_dimension must be a positive integer")
         if type(self.target_row_index) is not int or self.target_row_index < 0:
             raise ValueError("target_row_index must be non-negative")
         if (
@@ -166,8 +168,14 @@ class AffineObservationObstruction:
             for value in self.target_row + self.invisible_direction
         ):
             raise ValueError("obstruction vectors must contain canonical field residues")
-        if self.target_pairing != 1:
+        if type(self.target_pairing) is not int or self.target_pairing != 1:
             raise ValueError("obstruction target pairing must be normalized to one")
+        if (
+            type(self.basis_digest) is not str
+            or len(self.basis_digest) != 64
+            or any(character not in "0123456789abcdef" for character in self.basis_digest)
+        ):
+            raise ValueError("basis_digest must be a lowercase SHA-256 digest")
 
     @property
     def acquisition_constraint(self) -> AffineSensorAcquisitionConstraint:
