@@ -221,28 +221,15 @@ def diagnose_affine_observations(
         raise AffineGroundRefused("affine observability diagnosis requires an AffineGroundDocument")
     if isinstance(required_observation, (str, bytes)):
         raise AffineGroundRefused("required_observation must be a sequence of rows")
-    from .affine_observer import _normalize_matrix
+    from .affine_observer import PrimeField, _normalize_matrix
 
     try:
         rows = _normalize_matrix(
             required_observation,
-            document.ground_field,
+            PrimeField(document.prime),
             ncols=document.state_dimension,
             name="required observation matrix",
         )
-    except AttributeError:
-        # AffineGroundDocument exposes its canonical prime-field contract
-        # through the parsed prime; instantiate the field directly.
-        from .affine_observer import PrimeField
-        try:
-            rows = _normalize_matrix(
-                required_observation,
-                PrimeField(document.prime),
-                ncols=document.state_dimension,
-                name="required observation matrix",
-            )
-        except (TypeError, ValueError, ZeroDivisionError) as error:
-            raise AffineGroundRefused(f"required observation matrix is invalid: {error}") from error
     except (TypeError, ValueError, ZeroDivisionError) as error:
         raise AffineGroundRefused(f"required observation matrix is invalid: {error}") from error
     if not rows:
