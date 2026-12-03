@@ -107,7 +107,25 @@ def test_sensor_plan_respects_acquisition_cost_ceiling():
 
 
 def test_sensor_plan_tie_break_is_part_of_intention_and_receipt():
-    document = measurement_document()
+    payload = {
+        "schema": AFFINE_GROUND_SCHEMA,
+        "ground_id": "sensor-planning-identity",
+        "revision": "1",
+        "prime": 5,
+        "state_dimension": 3,
+        "observation": [[1, 0, 0]],
+        "actions": [
+            {
+                "name": "identity",
+                "matrix": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+                "bias": [0, 0, 0],
+            }
+        ],
+    }
+    raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    document = AffineGroundDocument.from_data_ground(
+        DataGround.from_bytes(raw, source_id="sensor-tie", revision="1")
+    )
     options = (
         AffineSensorOption("b-y", ((0, 1, 0),), 1),
         AffineSensorOption("a-y", ((0, 1, 0),), 1),
