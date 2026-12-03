@@ -1,3 +1,4 @@
+import Mathlib.Data.Rat.Basic
 import VLObserver.ObserverQuotient
 
 namespace VLObserver
