@@ -13,6 +13,9 @@ The affine observer contract is in \`VLObserver/AffineObserver.lean\`. Its quoti
 
 The affine dual-obstruction contract is in `VLObserver/AffineObstruction.lean`. It formalizes that a state-difference witness annihilated by every current observer factor, but separated by a requested target, rules out any factorization through the current coordinates. The sensor contract isolates the necessary nonzero-pairing condition without claiming that one such condition is sufficient for a full sensor plan.
 
+
+The polynomial Koopman contract is in VLObserver/PolynomialKoopman.lean. It proves that precomposition by an arbitrary source action preserves pointwise addition and scalar multiplication of observables; no linearity of the underlying state transition is assumed. Its realization alias reuses the general residual-coordinate theorem to state all-word feature evolution. The concrete reduced-polynomial prime-field basis and action matrices are constructed and replay-checked in Python.
+
 ## Build
 
 The project is pinned to Lean 4.36.0:
