@@ -68,7 +68,7 @@ Prioritize the portable `DataGround` and lens work from E-CPU and The Virtual La
 Prioritize:
 
 1. Exact finite future-observation quotient and shortest distinguishing words.
-2. Observer-relative finite-horizon quotient and action-sufficiency tests.
+2. [x] Observer-relative finite-horizon quotient and action-sufficiency tests for finite deterministic Grounds; neural Ground composition remains in M6.
 3. Affine observable quotients over prime fields.
 4. Exact rational weighted Hankel realization and residual geometry.
 5. Counterexample-guided basis and observer refinement.
