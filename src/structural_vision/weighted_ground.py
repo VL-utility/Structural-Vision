@@ -31,6 +31,7 @@ class FiniteWeightedObserverResult:
     source_observation: Observation
     lens_view: LensView
     ground: Any
+    field: str
     intention: ObserverIntention
     system: FiniteObservationSystem
     output_values: tuple[Fraction, ...]
@@ -51,15 +52,94 @@ class FiniteWeightedObserverResult:
     def moore_state_count(self) -> int:
         return self.realization.moore_state_count
 
-    def verify(self) -> bool:
-        outputs = dict(zip(self.system.states, self.output_values))
-        payload = thaw_json(self.result_payload)
+    def verify(self, document: FiniteGroundDocument) -> bool:
+        """Re-derive the selected scalar field from the source-bound lens view."""
+        if not isinstance(document, FiniteGroundDocument):
+            return False
+        if (
+            document.data_ground.source.digest != self.receipt.source.digest
+            or document.data_ground.source.digest != self.lens_view.source.digest
+            or document.lens_view.digest != self.lens_view.digest
+            or document.source_observation != self.source_observation
+            or document.ground.digest != self.ground.digest
+            or self.receipt.ground.digest != document.ground.ref.digest
+            or self.receipt.intention.digest != self.intention.digest
+            or self.intention.ground.digest != document.ground.ref.digest
+            or self.intention.subject.digest != document.data_ground.source.digest
+        ):
+            return False
+        if self.field not in document.output_fields:
+            return False
+        outputs = {
+            state: document.outputs[state][self.field]
+            for state in document.states
+        }
+        expected_system = FiniteObservationSystem(
+            states=document.states,
+            actions=document.actions,
+            transitions={
+                (state, action): document.transitions[state][action]
+                for state in document.states
+                for action in document.actions
+            },
+            observations={state: "weighted-output" for state in document.states},
+        )
+        if expected_system != self.system:
+            return False
+        if not self.realization.verify(expected_system, outputs):
+            return False
+        if self.output_values != self.realization.output_values:
+            return False
+
+        weight_records = [
+            [state, _rational_text(value)]
+            for state, value in zip(document.states, self.realization.output_values)
+        ]
+        action_matrix_records = [
+            [action, [[_rational_text(value) for value in row] for row in matrix]]
+            for action, matrix in zip(document.actions, self.realization.action_matrices)
+        ]
+        expected_payload = {
+            "schema": "structural-vision.weighted-residual-result.v1",
+            "source_ref_digest": document.data_ground.source.digest,
+            "ground_ref": document.ground.ref.to_dict(),
+            "field": self.field,
+            "weight_values": weight_records,
+            "moore_blocks": [
+                [state, self.realization.state_quotient.block_of[state]]
+                for state in document.states
+            ],
+            "moore_representatives": list(self.realization.state_quotient.representatives),
+            "hankel_basis": [
+                [_rational_text(value) for value in row]
+                for row in self.realization.basis
+            ],
+            "action_matrices": action_matrix_records,
+            "output_coordinates": [
+                _rational_text(value) for value in self.realization.output_coordinates
+            ],
+            "hankel_rank": self.realization.hankel_rank,
+            "moore_state_count": self.realization.moore_state_count,
+            "linear_dimension_gap": self.realization.linear_dimension_gap,
+        }
+        expected_representation = RepresentationRef.from_payload(
+            "structural-vision.weighted-future-residuals",
+            "1",
+            {
+                "source": document.data_ground.source.to_dict(),
+                "lens": document.lens_view.contract.to_dict(),
+                "field": self.field,
+                "weight_values": weight_records,
+                "semantics": "exact-rational-all-future",
+            },
+        )
         return (
-            self.realization.verify(self.system, outputs)
+            thaw_json(self.result_payload) == expected_payload
+            and self.receipt.representation.digest == expected_representation.digest
             and self.receipt.verify()
             and self.receipt.output_digest
             == canonical_digest(
-                "structural-vision.weighted-residual-output.v1", payload
+                "structural-vision.weighted-residual-output.v1", expected_payload
             )
         )
 
@@ -260,6 +340,7 @@ def observe_weighted_field(
         source_observation=document.source_observation,
         lens_view=document.lens_view,
         ground=document.ground,
+        field=field,
         intention=intention_value,
         system=system,
         output_values=output_values,
@@ -267,7 +348,7 @@ def observe_weighted_field(
         receipt=receipt,
         result_payload=result_payload,
     )
-    if not result.verify():
+    if not result.verify(document):
         raise RuntimeError("weighted Ground observer failed independent result verification")
     return result
 
