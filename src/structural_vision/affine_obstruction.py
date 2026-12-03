@@ -69,14 +69,21 @@ class AffineSensorAcquisitionConstraint:
     prime: int
     state_dimension: int
     target_row_index: int
+    target_row: Vector
     invisible_direction: Vector
     basis_digest: str
 
     def __post_init__(self) -> None:
-        if isinstance(self.target_row_index, bool) or self.target_row_index < 0:
+        PrimeField(self.prime)
+        if type(self.target_row_index) is not int or self.target_row_index < 0:
             raise ValueError("target_row_index must be non-negative")
-        if len(self.invisible_direction) != self.state_dimension:
-            raise ValueError("invisible direction has the wrong dimension")
+        if (
+            len(self.target_row) != self.state_dimension
+            or len(self.invisible_direction) != self.state_dimension
+        ):
+            raise ValueError("sensor constraint vectors have the wrong dimension")
+        if any(type(value) is not int or not 0 <= value < self.prime for value in self.target_row):
+            raise ValueError("target row must contain canonical field residues")
         if any(
             type(value) is not int or not 0 <= value < self.prime
             for value in self.invisible_direction
@@ -98,6 +105,7 @@ class AffineSensorAcquisitionConstraint:
                 _dot(row, self.invisible_direction, field) == 0
                 for row in quotient.basis
             )
+            and _dot(self.target_row, self.invisible_direction, field) == 1
             and bool(any(self.invisible_direction))
         )
 
@@ -124,6 +132,7 @@ class AffineSensorAcquisitionConstraint:
             "prime": self.prime,
             "state_dimension": self.state_dimension,
             "target_row_index": self.target_row_index,
+            "target_row": list(self.target_row),
             "invisible_direction": list(self.invisible_direction),
             "basis_digest": self.basis_digest,
             "condition": "exists-sensor-row-with-nonzero-pairing",
@@ -144,7 +153,8 @@ class AffineObservationObstruction:
     basis_digest: str
 
     def __post_init__(self) -> None:
-        if isinstance(self.target_row_index, bool) or self.target_row_index < 0:
+        PrimeField(self.prime)
+        if type(self.target_row_index) is not int or self.target_row_index < 0:
             raise ValueError("target_row_index must be non-negative")
         if (
             len(self.target_row) != self.state_dimension
@@ -165,6 +175,7 @@ class AffineObservationObstruction:
             prime=self.prime,
             state_dimension=self.state_dimension,
             target_row_index=self.target_row_index,
+            target_row=self.target_row,
             invisible_direction=self.invisible_direction,
             basis_digest=self.basis_digest,
         )
