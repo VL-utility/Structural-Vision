@@ -223,16 +223,16 @@ def test_closure_basis_is_canonical_under_equivalent_observation_generators():
 
 
 @pytest.mark.parametrize(
-    "bad_action",
+    "matrix,bias",
     [
-        AffineAction("string-matrix", ("10", "01"), (0, 0)),
-        AffineAction("string-bias", ((1, 0), (0, 1)), "01"),
+        (("10", "01"), (0, 0)),
+        (((1, 0), (0, 1)), "01"),
     ],
 )
-def test_affine_action_rejects_string_shaped_matrices_and_biases(bad_action):
+def test_affine_action_rejects_string_shaped_matrices_and_biases(matrix, bias):
     with pytest.raises(ValueError):
         affine_observable_quotient(
             observation=((1, 0),),
-            actions=(bad_action,),
+            actions=(AffineAction("bad", matrix, bias),),
             prime=5,
         )
