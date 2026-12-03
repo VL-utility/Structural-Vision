@@ -2,7 +2,7 @@ import VLObserver.WeightedResidual
 
 namespace VLObserver
 
-universe u v w
+universe u v w x
 
 /-- Pointwise addition on scalar-valued state functions. -/
 def pointwiseAdd
@@ -78,12 +78,12 @@ its exact feature update and decoder preserve every finite action word.
 The concrete sparse prime-field basis is constructed and replay-checked by
 the Python implementation. -/
 abbrev PolynomialKoopmanRealization
-    (State : Type u) (Action : Type w) (Feature : Type v)
-    (Output : Type u) :=
+    (State : Type u) (Action : Type v) (Feature : Type w)
+    (Output : Type x) :=
   WeightedResidualContract State Action Feature Output
 
 theorem polynomialKoopman_predicts_all_words
-    {State : Type u} {Action : Type w} {Feature : Type v} {Output : Type u}
+    {State : Type u} {Action : Type v} {Feature : Type w} {Output : Type x}
     (realization :
       PolynomialKoopmanRealization State Action Feature Output)
     (state : State) (word : List Action) :
