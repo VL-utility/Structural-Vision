@@ -183,20 +183,18 @@ def test_affine_ground_requires_an_exact_schema_and_valid_prime():
 
 
 def test_affine_ground_refuses_inexact_binary_floats_and_malformed_actions():
-    bad_float = {
+    noninvertible_rational = {
         "schema": AFFINE_GROUND_SCHEMA,
-        "ground_id": "bad-float",
+        "ground_id": "noninvertible-rational",
         "revision": "1",
         "prime": 5,
         "state_dimension": 1,
-        "observation": [[0.25]],
+        "observation": [[0.2]],
         "actions": [],
     }
-    raw = json.dumps(bad_float).encode("utf-8")
-    with pytest.raises(ValueError):
-        DataGround.from_bytes(raw).interpret(
-            __import__("structural_vision").DataLens("json")
-        )
+    raw = json.dumps(noninvertible_rational).encode("utf-8")
+    with pytest.raises(AffineGroundRefused, match="not invertible"):
+        AffineGroundDocument.from_data_ground(DataGround.from_bytes(raw))
 
     with pytest.raises(AffineGroundRefused, match="exactly name"):
         affine_document(
