@@ -53,11 +53,8 @@ theorem weightedResidual_run_commutes
           (contract.advance action (contract.coordinate state)) rest
       calc
         _ = runResidual contract.advance
-              (contract.coordinate (contract.step state action)) rest := by
-          exact congrArg
-            (fun coordinate =>
-              runResidual contract.advance coordinate rest)
-            (inductionHypothesis (contract.step state action))
+              (contract.coordinate (contract.step state action)) rest :=
+          inductionHypothesis (contract.step state action)
         _ = runResidual contract.advance
               (contract.advance action (contract.coordinate state)) rest := by
           rw [contract.transitionCommutes]
