@@ -79,6 +79,25 @@ from .weighted_ground import (
     FiniteWeightedObserverResult,
     observe_weighted_field,
 )
+from .weighted_automata import (
+    HankelTransitionWitness,
+    RationalWFA,
+    build_rational_wfa,
+)
+from .weighted_equivalence import (
+    WeightedEquivalenceResult,
+    WeightedEquivalenceStatus,
+    verify_weighted_equivalence,
+)
+from .ground_refinement import (
+    MAX_WEIGHTED_REFINEMENTS,
+    FiniteGroundHankelRefinementResult,
+    GroundGuidedRefinementResult,
+    GroundGuidedStatus,
+    GroundRefinementStep,
+    refine_weighted_against_ground,
+    refine_weighted_field,
+)
 from .model_ground import (
     DTYPE_BITS,
     DTYPE_WIDTHS,
