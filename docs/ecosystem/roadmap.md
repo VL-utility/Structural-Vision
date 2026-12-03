@@ -72,7 +72,7 @@ Prioritize:
 3. [x] Exact affine observable quotients over prime fields, including action-dependent bias projection and source-bound Ground receipts.
 4. [x] Exact all-state rational weighted residual geometry over finite deterministic Grounds; finite prefix/suffix WFA identification and Ground-guided counterexample refinement remain open.
 5. [x] Ground-guided rational Hankel prefix/suffix refinement for finite weighted Grounds, with exact all-word equivalence, shortest distinguishing words, and UNKNOWN on budget exhaustion or stall.
-6. Cost-aware active measurement and predictive description selection.
+6. [x] Bounded exact minimum-cost affine sensor subset selection against a required observable target; general online active measurement and predictive description selection remain open.
 7. Typed obstruction and diagnostic-to-constraint translation.
 
 Additional domain libraries—projective geometry, Hodge structures, sheaves, symplectic transfer, SAT, and nonlinear operator Ground construction—enter as optional mathematics modules behind the same result and resource contracts.
@@ -91,7 +91,7 @@ Additional domain libraries—projective geometry, Hodge structures, sheaves, sy
 
 **M2 delivered in the first vertical slice:** bounded raw-byte Grounds, five typed lenses, source-linked byte observations, rational JSON, and exact lens tests are merged. Remote tensor/Safetensors acquisition and model graph lenses remain scheduled with M6.
 
-**M3 now includes three exact finite Ground slices: future-observation quotients (all-horizon and bounded-horizon), all-state rational weighted residual geometry, and Ground-guided finite-window WFA refinement challenged by an exact all-word verifier. The Lean kernel formalizes quotient preservation, bounded-horizon layer transitions, general residual-coordinate commuting, and affine source/quotient transition commutation with biases. Cost-aware active measurement and neural-Ground observer composition remain open.
+**M3 now includes three exact finite Ground slices: future-observation quotients (all-horizon and bounded-horizon), all-state rational weighted residual geometry, and Ground-guided finite-window WFA refinement challenged by an exact all-word verifier. The Lean kernel formalizes quotient preservation, bounded-horizon layer transitions, general residual-coordinate commuting, and affine source/quotient transition commutation with biases. General online active measurement across newly acquired evidence and neural-Ground observer composition remain open.
 
 ## M4 — Structural memory and replay
 

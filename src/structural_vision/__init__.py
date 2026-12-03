@@ -97,6 +97,17 @@ from .affine_ground import (
     AffineObserverResult,
     observe_affine_ground,
 )
+from .affine_measurement import (
+    MAX_AFFINE_SENSOR_OPTIONS,
+    AffineSensorOption,
+    AffineSensorSelection,
+    SensorSubsetEvaluation,
+    minimum_cost_affine_sensors,
+)
+from .affine_measurement_ground import (
+    AffineMeasurementPlanResult,
+    plan_affine_sensor_selection,
+)
 from .weighted_equivalence import (
     WeightedEquivalenceResult,
     WeightedEquivalenceStatus,
@@ -443,6 +454,11 @@ __all__ = [
     "AffineGroundRefused",
     "AffineObservableQuotient",
     "AffineObserverResult",
+    "AffineMeasurementPlanResult",
+    "AffineSensorOption",
+    "AffineSensorSelection",
+    "SensorSubsetEvaluation",
+    "MAX_AFFINE_SENSOR_OPTIONS",
     "PrimeField",
     "FiniteWeightedObserverResult",
     "FiniteGroundHankelRefinementResult",
@@ -549,6 +565,8 @@ __all__ = [
     "observe_payload",
     "observe_weighted_field",
     "observe_affine_ground",
+    "minimum_cost_affine_sensors",
+    "plan_affine_sensor_selection",
     "affine_observable_quotient",
     "build_rational_wfa",
     "refine_weighted_against_ground",

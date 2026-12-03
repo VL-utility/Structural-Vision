@@ -208,6 +208,20 @@ python examples/affine_observer.py
 
 This slice covers exact linear observation maps and affine state transitions over prime fields. It does not yet discover a prime-field model from arbitrary measurements, handle nonlinear state-dependent guards, or claim that a chosen affine Ground is a faithful model of an external process.
 
+## Cost-aware affine sensor selection
+
+After defining an affine Ground and its initial observation map, a caller can declare a bounded set of candidate sensors. Each option contains one or more exact linear observation rows and a non-negative rational acquisition cost. A target matrix declares which observation rows must become recoverable.
+
+A candidate subset is admissible when the affine quotient formed from the existing observation rows plus the selected sensor rows has an action-closed basis B through which every target row factors. This is stronger than counting initially measured coordinates: a sensor can reveal extra directions after closure under the Ground's future action maps.
+
+The planner enumerates every subset of the supplied candidates, computes its exact affine observer quotient, and selects the lowest total declared cost. Equal-cost plans are resolved by the lexicographically smallest sorted sensor-name tuple. No greedy rank-per-cost approximation is used. The bounded implementation accepts at most sixteen candidates, so at most 65,536 subsets are considered. Costs are exact rational values.
+
+Use the AffineGroundDocument.plan_affine_sensors(options, required_observation, max_cost=...) method. It returns no plan when no candidate subset preserves the required target within the cost ceiling. A successful result includes every subset evaluation, selected names, total cost, the resulting affine quotient, a digest of the optimality trace, and a source-bound ObservationReceipt. Verification reruns the exhaustive search against the same Ground, candidate set, target, and cost ceiling.
+
+The receipt certifies an optimal plan only relative to the supplied candidate sensors and declared costs. It does not certify that those costs match real-world prices, that a sensor has been physically acquired, or that a measurement has already been observed. Acquisition and measurement require separate follow-on evidence.
+
+The example at examples/affine_sensor_planning.py shows a hybrid sensor that becomes sufficient only after closure under a shear action. Its direct row does not itself span the whole target, but the action reveals the missing coordinate.
+
 ## Resource accounting and receipts
 
 The finite observer workflow records measured latency and source bytes read. These dimensions are enforced against the intention's declared budget. Other ResourceVector dimensions remain available to realizers that expose corresponding measurements. The receipt records which dimensions were measured and enforced.
