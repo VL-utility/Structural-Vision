@@ -108,7 +108,7 @@ def test_source_bound_polynomial_ground_preserves_nonbinary_prime_field_scalars(
         observations=[
             {
                 "name": "quadratic",
-                "polynomial": [["2/3", [2, 0]], [1, [0, 1]]],
+                "polynomial": [["2/5", [2, 0]], [1, [0, 1]]],
             }
         ],
         actions=[
@@ -156,7 +156,7 @@ def test_source_bound_polynomial_ground_enforces_compute_verification_memory_and
         document.observe_polynomial(
             budget=ResourceVector(bytes_read=1)
         )
-    with pytest.raises(PolynomialGroundRefused, match="compute"):
+    with pytest.raises(PolynomialGroundRefused, match="work budget"):
         document.observe_polynomial(
             limits=PolynomialObserverLimits(max_work_units=0)
         )
