@@ -488,3 +488,27 @@ class FiniteGroundDocument:
             realizer=realizer,
             intention=intention,
         )
+
+
+    def refine_weighted(
+        self,
+        field: str,
+        *,
+        initial_state: str | None = None,
+        max_refinements: int = 16,
+        budget: ResourceVector | None = None,
+        realizer: RealizerSpec | None = None,
+        intention: ObserverIntention | None = None,
+    ):
+        """Identify and all-word challenge a rational weighted observer for one field."""
+        from .ground_refinement import refine_weighted_field
+
+        return refine_weighted_field(
+            self,
+            field,
+            initial_state=initial_state,
+            max_refinements=max_refinements,
+            budget=budget,
+            realizer=realizer,
+            intention=intention,
+        )
