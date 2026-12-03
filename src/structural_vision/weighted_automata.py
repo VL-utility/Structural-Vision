@@ -225,7 +225,7 @@ class RationalWFA:
         ) != self.observed_rank:
             return False
         try:
-            rebuilt = build_rational_wfa(
+            rebuilt = _build_rational_wfa_unchecked(
                 self.alphabet,
                 self.prefixes,
                 self.suffixes,
@@ -241,7 +241,7 @@ class RationalWFA:
             return False
 
 
-def build_rational_wfa(
+def _build_rational_wfa_unchecked(
     alphabet: Sequence[Hashable],
     prefixes: Sequence[Word],
     suffixes: Sequence[Word],
@@ -359,6 +359,17 @@ def build_rational_wfa(
         observed_rank=observed_rank,
         closure_witnesses=tuple(witnesses),
     )
+    return result
+
+
+def build_rational_wfa(
+    alphabet: Sequence[Hashable],
+    prefixes: Sequence[Word],
+    suffixes: Sequence[Word],
+    weight: WeightFunction,
+) -> RationalWFA:
+    """Build a finite candidate and independently replay its window identity."""
+    result = _build_rational_wfa_unchecked(alphabet, prefixes, suffixes, weight)
     if not result.verify(weight):
         raise RuntimeError("constructed rational WFA failed finite-window replay")
     return result
