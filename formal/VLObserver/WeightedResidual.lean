@@ -46,8 +46,21 @@ theorem weightedResidual_run_commutes
   | nil =>
       rfl
   | cons action rest inductionHypothesis =>
-      simp [runWeighted, runResidual, contract.transitionCommutes,
-        inductionHypothesis]
+      change
+        contract.coordinate
+          (runWeighted contract.step (contract.step state action) rest) =
+        runResidual contract.advance
+          (contract.advance action (contract.coordinate state)) rest
+      calc
+        _ = runResidual contract.advance
+              (contract.coordinate (contract.step state action)) rest := by
+          exact congrArg
+            (fun coordinate =>
+              runResidual contract.advance coordinate rest)
+            (inductionHypothesis (contract.step state action))
+        _ = runResidual contract.advance
+              (contract.advance action (contract.coordinate state)) rest := by
+          rw [contract.transitionCommutes]
 
 /-- The reduced-coordinate readout reproduces every future scalar output. -/
 theorem weightedResidual_predicts_all_words
@@ -57,7 +70,13 @@ theorem weightedResidual_predicts_all_words
     contract.observe (runWeighted contract.step state word) =
       contract.readout
         (runResidual contract.advance (contract.coordinate state) word) := by
-  rw [contract.outputFactors]
-  rw [weightedResidual_run_commutes]
+  calc
+    _ = contract.readout
+          (contract.coordinate (runWeighted contract.step state word)) :=
+      contract.outputFactors _
+    _ = contract.readout
+          (runResidual contract.advance (contract.coordinate state) word) :=
+      congrArg contract.readout
+        (weightedResidual_run_commutes contract state word)
 
 end VLObserver
