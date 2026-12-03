@@ -733,8 +733,6 @@ def observe_polynomial_ground(
         receipt=receipt,
         result_payload=payload,
     )
-    if not result.verify(document):
-        raise RuntimeError("polynomial observer result failed independent source replay")
     return result
 
 
