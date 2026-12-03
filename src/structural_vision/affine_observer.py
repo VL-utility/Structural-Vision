@@ -372,6 +372,28 @@ class AffineObservableQuotient:
             for value, bias in zip(linear, self.actions[index].bias)
         )
 
+    def preserves_observations(
+        self,
+        rows: Sequence[Sequence[object]],
+    ) -> bool:
+        """Return whether every requested linear observation factors through B."""
+        field = self.field
+        normalized = _normalize_matrix(
+            rows,
+            field,
+            ncols=self.state_dimension,
+            name="required observation matrix",
+        )
+        return all(
+            _row_coordinates(
+                self.basis,
+                row,
+                field,
+                ncols=self.state_dimension,
+            ) is not None
+            for row in normalized
+        )
+
     def verify(self) -> bool:
         """Replay closure, decoder, action intertwining, and bias identities."""
         try:
