@@ -36,7 +36,7 @@ def weighted_document(weights):
 
 def test_weighted_ground_binds_exact_realization_and_receipt():
     document = weighted_document((1, 0, -1))
-    result = observe_weighted_field(document, "weight")
+    result = document.observe_weighted("weight")
 
     assert result.hankel_rank == 2
     assert result.moore_state_count == 3
@@ -107,4 +107,4 @@ def test_weighted_ground_rejects_forged_output_payload():
     altered["hankel_rank"] = 99
     forged = replace(result, result_payload=altered)
 
-    assert not forged.verify()
+    assert not forged.verify(document)
