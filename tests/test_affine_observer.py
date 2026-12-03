@@ -220,3 +220,19 @@ def test_closure_basis_is_canonical_under_equivalent_observation_generators():
     assert first.quotient_actions == second.quotient_actions
     assert first.quotient_biases == second.quotient_biases
     assert first.observation_decoder != second.observation_decoder
+
+
+@pytest.mark.parametrize(
+    "bad_action",
+    [
+        AffineAction("string-matrix", ("10", "01"), (0, 0)),
+        AffineAction("string-bias", ((1, 0), (0, 1)), "01"),
+    ],
+)
+def test_affine_action_rejects_string_shaped_matrices_and_biases(bad_action):
+    with pytest.raises(ValueError):
+        affine_observable_quotient(
+            observation=((1, 0),),
+            actions=(bad_action,),
+            prime=5,
+        )
