@@ -7,6 +7,9 @@ The bounded observer development is in `VLObserver/BoundedObserverQuotient.lean`
 
 The weighted residual contract is in `VLObserver/WeightedResidual.lean`. It states two separate laws: scalar outputs factor through residual coordinates, and every source transition commutes with an action on those coordinates. An induction proves that the reduced-coordinate system reproduces the source output after every finite action word. The Python implementation additionally constructs the minimal exact rational invariant span and checks its matrix identities.
 
+
+The affine observer contract is in \`VLObserver/AffineObserver.lean\`. Its quotient transition has an explicit action-specific bias term. The Lean proof establishes that the projection of a source trajectory equals the trajectory of the affine quotient for every ordered finite action word, and that a factored observation is consequently preserved. The concrete prime-field basis and matrix identities are constructed and replay-checked in Python.
+
 ## Build
 
 The project is pinned to Lean 4.36.0:
