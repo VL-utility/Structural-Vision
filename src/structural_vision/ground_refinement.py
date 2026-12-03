@@ -412,6 +412,12 @@ class FiniteGroundHankelRefinementResult:
             or self.intention.action_alphabet != document.actions
             or self.intention.coordinate_domain != "finite-action-word.v1"
             or self.intention.horizon is not None
+            or self.intention.authority_requirements != (
+                "read-source",
+                "challenge-weighted-automaton-against-ground",
+                "refine-hankel-prefix-suffix-window",
+            )
+            or not self.receipt.resources.within(self.intention.budget)
             or thaw_json(self.intention.observation) != {
                 "kind": "ground-guided-weighted-hankel-refinement",
                 "field": self.field,
@@ -492,6 +498,26 @@ class FiniteGroundHankelRefinementResult:
             },
         )
         expected_witnesses = _receipt_witnesses(self.refinement)
+        expected_capabilities = (
+            "finite-prefix-suffix-hankel-identification",
+            "all-word-difference-span-verification",
+            "shortest-distinguishing-word",
+            "counterexample-guided-window-expansion",
+            "independent-refinement-replay",
+        )
+        expected_metadata = {
+            "state_count": len(document.states),
+            "action_count": len(document.actions),
+            "field": self.field,
+            "initial_state": self.initial_state,
+            "max_refinements": self.max_refinements,
+            "refinements_used": self.refinement.refinements_used,
+            "candidate_dimension": self.model.dimension,
+            "candidate_closure_verified": self.model.closure_verified,
+            "termination_status": self.refinement.status.value,
+            "measured_resource_dimensions": ["latency_ns", "bytes_read"],
+            "budget_enforced_dimensions": ["latency_ns", "bytes_read"],
+        }
         return (
             thaw_json(self.result_payload) == expected_payload
             and self.representation.digest == expected_representation.digest
@@ -500,6 +526,8 @@ class FiniteGroundHankelRefinementResult:
             and self.receipt.status is status
             and self.receipt.evidence_scope == evidence_scope
             and self.receipt.witnesses == expected_witnesses
+            and set(expected_capabilities).issubset(set(self.receipt.realizer.capabilities))
+            and thaw_json(self.receipt.metadata) == expected_metadata
             and self.receipt.verify()
             and self.receipt.output_digest
             == canonical_digest(
@@ -738,16 +766,19 @@ def refine_weighted_field(
         if refinement.certified
         else EpistemicStatus.UNKNOWN
     )
+    required_capabilities = (
+        "finite-prefix-suffix-hankel-identification",
+        "all-word-difference-span-verification",
+        "shortest-distinguishing-word",
+        "counterexample-guided-window-expansion",
+        "independent-refinement-replay",
+    )
+    if realizer is not None and not set(required_capabilities).issubset(set(realizer.capabilities)):
+        raise FiniteGroundRefused("supplied realizer does not declare the weighted-refinement capabilities")
     realizer_value = realizer or RealizerSpec(
         "structural-vision.python-exact-rational",
         "1",
-        (
-            "finite-prefix-suffix-hankel-identification",
-            "all-word-difference-span-verification",
-            "shortest-distinguishing-word",
-            "counterexample-guided-window-expansion",
-            "independent-refinement-replay",
-        ),
+        required_capabilities,
         numerical_semantics="exact-rational",
         evidence_tier="local",
     )
