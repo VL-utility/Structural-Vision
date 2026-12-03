@@ -87,6 +87,51 @@ A bounded intention uses \`ObserverIntention.horizon=h\`, an observation declara
 
 The bounded implementation is available as \`minimize_bounded_future_observer(system, horizon)\`; the source-bound workflow exposes it through \`FiniteGroundDocument.observe(..., horizon=h)\`. The Lean counterpart in \`formal/VLObserver/BoundedObserverQuotient.lean\` proves the adjacent-layer transition law.
 
+## Exact weighted residual geometry
+
+A finite Ground can expose a scalar field as a task-specific weight function. For each action word \(w\), define the state-indexed output vector
+
+\[
+h_w(s)=\tau(\delta^*(s,w)).
+\]
+
+The all-state Hankel column space is
+
+\[
+\mathcal H_\tau
+=\operatorname{span}_{\mathbb Q}\{h_w:w\in A^*\}.
+\]
+
+The implementation starts with the current output vector \(h_\epsilon\) and repeatedly closes its span under every transition pullback \(T_a h(s)=h(\delta(s,a))\). Because the source Ground has finitely many states, each strict extension increases rank and the process reaches an invariant subspace.
+
+For a basis matrix \(B\) of this space, the result carries action matrices \(M_a\) and output coordinates \(c\) satisfying the exact identities
+
+\[
+T_aB=BM_a,\qquad h_\epsilon=Bc.
+\]
+
+These identities imply that every future scalar output can be evaluated from the current state's residual coordinates and the reduced action matrices. No floating-point arithmetic or finite-holdout extrapolation is involved.
+
+The weighted residual result is compared with the Moore quotient induced by the same scalar output. If \(r\) is the all-state Hankel rank, \(q\) the Moore state count, and \(n\) the source state count, the implementation verifies
+
+\[
+r\leq q\leq n.
+\]
+
+The first inequality can be strict: distinct future-output residual functions may be linearly dependent. The included three-state cycle has three distinct Moore behaviours but a two-dimensional rational Hankel residual space.
+
+Use \`FiniteGroundDocument.observe_weighted(field)\` to bind the result to the DataGround source, lens, Ground, ObserverIntention, and an EXACT ObservationReceipt. The field must be an exact scalar: integer, Fraction, or rational string. JSON decimal tokens are preserved as exact Fractions by the JSON lens. Booleans and binary floats are refused.
+
+Run the source-bound example with:
+
+\`\`\`bash
+python examples/weighted_residual.py
+\`\`\`
+
+The example reports the three Moore classes and two-dimensional rational residual space of the same Ground, then checks an exact two-step prediction and the bound receipt.
+
+This is an all-state residual realization for a finite deterministic Ground. It is not yet the finite prefix/suffix WFA identification loop, does not infer an external Ground from measurements, and does not establish any neural model's learned weights or numerical operator semantics.
+
 ## Resource accounting and receipts
 
 The finite observer workflow records measured latency and source bytes read. These dimensions are enforced against the intention's declared budget. Other ResourceVector dimensions remain available to realizers that expose corresponding measurements. The receipt records which dimensions were measured and enforced.
