@@ -122,6 +122,14 @@ The first inequality can be strict: distinct future-output residual functions ma
 
 Use \`FiniteGroundDocument.observe_weighted(field)\` to bind the result to the DataGround source, lens, Ground, ObserverIntention, and an EXACT ObservationReceipt. The field must be an exact scalar: integer, Fraction, or rational string. JSON decimal tokens are preserved as exact Fractions by the JSON lens. Booleans and binary floats are refused.
 
+Run the source-bound example with:
+
+\`\`\`bash
+python examples/weighted_residual.py
+\`\`\`
+
+The example reports the three Moore classes and two-dimensional rational residual space of the same Ground, then checks an exact two-step prediction and the bound receipt.
+
 This is an all-state residual realization for a finite deterministic Ground. It is not yet the finite prefix/suffix WFA identification loop, does not infer an external Ground from measurements, and does not establish any neural model's learned weights or numerical operator semantics.
 
 ## Resource accounting and receipts
