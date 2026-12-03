@@ -6,3 +6,4 @@ import VLObserver.GroundTransformations
 import VLObserver.WeightedResidual
 import VLObserver.AffineObserver
 import VLObserver.AffineObstruction
+import VLObserver.PolynomialKoopman
