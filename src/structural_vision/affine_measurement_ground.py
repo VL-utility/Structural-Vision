@@ -140,7 +140,7 @@ class AffineMeasurementPlanResult:
             or document.data_ground.source.digest != self.document_ground.data_ground.source.digest
             or document.lens_view.digest != self.document_ground.lens_view.digest
             or document.source_observation != self.source_observation
-            or document.ground.digest != self.receipt.ground.digest
+            or document.ground.ref.digest != self.receipt.ground.digest
             or document.ground.ref.digest != self.intention.ground.digest
             or document.data_ground.source.digest != self.intention.subject.digest
             or self.intention.task != "select-minimum-cost-affine-sensors"
