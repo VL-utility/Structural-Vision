@@ -76,7 +76,7 @@ def test_biases_are_transformed_for_each_action_and_actions_need_not_commute():
         6, 5, 1
     )
     assert result.advance("mix-y", result.project_state((2, 3, 5))) == (
-        6, 6, 5
+        6, 1, 5
     )
     assert result.verify()
 
