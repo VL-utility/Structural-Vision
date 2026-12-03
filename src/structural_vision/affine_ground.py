@@ -369,6 +369,16 @@ class AffineObserverResult:
             )
             or thaw_json(self.intention.observation) != expected_observation
             or self.receipt.status is not EpistemicStatus.EXACT
+            or self.receipt.realizer.numerical_semantics != "exact-finite-field"
+            or not {
+                "prime-field-observable-row-closure",
+                "affine-action-intertwining",
+                "affine-bias-projection",
+                "observation-decoder",
+                "independent-affine-quotient-replay",
+            }.issubset(set(self.receipt.realizer.capabilities))
+            or self.data_ground.digest != document.data_ground.digest
+            or self.data_ground.source.digest != document.data_ground.source.digest
             or not self.receipt.resources.within(self.intention.budget)
         ):
             return False
