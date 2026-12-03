@@ -200,6 +200,107 @@ class RationalWFA:
             state = _row_multiply(state, transition_map[symbol])
         return _dot(state, self.final_state)
 
+    def verify_structure(self) -> bool:
+        """Validate the WFA's own exact rational shape and basis declarations.
+
+        This check is intentionally independent of any Ground oracle. A WFA
+        learned from another sample or another initial state is still a valid
+        candidate to challenge against this Ground.
+        """
+        try:
+            if len(set(self.alphabet)) != len(self.alphabet):
+                return False
+            if _unique_words(self.prefixes, self.alphabet) != self.prefixes:
+                return False
+            if _unique_words(self.suffixes, self.alphabet) != self.suffixes:
+                return False
+            if () not in self.prefixes or () not in self.suffixes:
+                return False
+            if len(self.hankel_matrix) != len(self.prefixes):
+                return False
+            if any(len(row) != len(self.suffixes) for row in self.hankel_matrix):
+                return False
+            if any(
+                not isinstance(value, Fraction)
+                for row in self.hankel_matrix
+                for value in row
+            ):
+                return False
+            if _rank(self.hankel_matrix, ncols=len(self.suffixes)) != self.dimension:
+                return False
+            if (
+                len(self.basis_prefixes) != self.dimension
+                or len(self.basis_suffixes) != self.dimension
+                or len(self.initial_state) != self.dimension
+                or len(self.final_state) != self.dimension
+            ):
+                return False
+            if (
+                len(set(self.basis_prefixes)) != len(self.basis_prefixes)
+                or len(set(self.basis_suffixes)) != len(self.basis_suffixes)
+                or any(word not in self.prefixes for word in self.basis_prefixes)
+                or any(word not in self.suffixes for word in self.basis_suffixes)
+            ):
+                return False
+            prefix_index = {word: index for index, word in enumerate(self.prefixes)}
+            suffix_index = {word: index for index, word in enumerate(self.suffixes)}
+            expected_core = tuple(
+                tuple(
+                    self.hankel_matrix[prefix_index[prefix]][suffix_index[suffix]]
+                    for suffix in self.basis_suffixes
+                )
+                for prefix in self.basis_prefixes
+            )
+            if self.core_matrix != expected_core:
+                return False
+            if self.dimension and _rank(
+                self.core_matrix, ncols=self.dimension
+            ) != self.dimension:
+                return False
+            if any(
+                not isinstance(value, Fraction)
+                for value in self.initial_state + self.final_state
+            ):
+                return False
+            if tuple(action for action, _matrix in self.transitions) != self.alphabet:
+                return False
+            for _action, matrix in self.transitions:
+                if (
+                    len(matrix) != self.dimension
+                    or any(len(row) != self.dimension for row in matrix)
+                    or any(
+                        not isinstance(value, Fraction)
+                        for row in matrix
+                        for value in row
+                    )
+                ):
+                    return False
+            expected_pairs = tuple(
+                (prefix, symbol)
+                for prefix in self.prefixes
+                for symbol in self.alphabet
+            )
+            if len(self.closure_witnesses) != len(expected_pairs):
+                return False
+            for witness, (prefix, symbol) in zip(
+                self.closure_witnesses, expected_pairs
+            ):
+                if (
+                    not isinstance(witness, HankelTransitionWitness)
+                    or witness.prefix != prefix
+                    or witness.symbol != symbol
+                    or len(witness.predicted_state) != self.dimension
+                    or len(witness.observed_state) != self.dimension
+                    or any(
+                        not isinstance(value, Fraction)
+                        for value in witness.predicted_state + witness.observed_state
+                    )
+                ):
+                    return False
+            return True
+        except (KeyError, TypeError, ValueError, ZeroDivisionError):
+            return False
+
     def verify(
         self,
         weight: WeightFunction,
@@ -213,16 +314,7 @@ class RationalWFA:
         counterexample. That is precisely the signal the Ground-guided learner
         uses to expand its prefix/suffix window.
         """
-        if (
-            self.observed_rank != len(self.basis_prefixes)
-            or self.observed_rank != len(self.basis_suffixes)
-            or len(self.initial_state) != self.observed_rank
-            or len(self.final_state) != self.observed_rank
-        ):
-            return False
-        if self.observed_rank and _rank(
-            self.core_matrix, ncols=self.observed_rank
-        ) != self.observed_rank:
+        if not self.verify_structure():
             return False
         try:
             rebuilt = _build_rational_wfa_unchecked(
