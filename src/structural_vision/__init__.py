@@ -84,6 +84,19 @@ from .weighted_automata import (
     RationalWFA,
     build_rational_wfa,
 )
+from .affine_observer import (
+    AffineAction,
+    AffineObservableQuotient,
+    PrimeField,
+    affine_observable_quotient,
+)
+from .affine_ground import (
+    AFFINE_GROUND_SCHEMA,
+    AffineGroundDocument,
+    AffineGroundRefused,
+    AffineObserverResult,
+    observe_affine_ground,
+)
 from .weighted_equivalence import (
     WeightedEquivalenceResult,
     WeightedEquivalenceStatus,
@@ -424,6 +437,13 @@ __all__ = [
     "FiniteGroundRefused",
     "FiniteObservationSystem",
     "FiniteObserverResult",
+    "AFFINE_GROUND_SCHEMA",
+    "AffineAction",
+    "AffineGroundDocument",
+    "AffineGroundRefused",
+    "AffineObservableQuotient",
+    "AffineObserverResult",
+    "PrimeField",
     "FiniteWeightedObserverResult",
     "FiniteGroundHankelRefinementResult",
     "GroundGuidedRefinementResult",
@@ -528,6 +548,8 @@ __all__ = [
     "minimize_bounded_future_observer",
     "observe_payload",
     "observe_weighted_field",
+    "observe_affine_ground",
+    "affine_observable_quotient",
     "build_rational_wfa",
     "refine_weighted_against_ground",
     "refine_weighted_field",

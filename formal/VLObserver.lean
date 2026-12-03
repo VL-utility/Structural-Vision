@@ -4,3 +4,4 @@ import VLObserver.FiberFactorization
 import VLObserver.ActionSufficiency
 import VLObserver.GroundTransformations
 import VLObserver.WeightedResidual
+import VLObserver.AffineObserver
