@@ -599,6 +599,42 @@ class PolynomialTraceIdentificationResult:
             **kwargs,
         )
 
+    def discover_acquisition_insights(
+        self,
+        document: PolynomialTraceGroundDocument,
+        options=None,
+        **kwargs: Any,
+    ):
+        """Bind exact weighted acquisition insights to this trace SourceRef."""
+        from .polynomial_insight_ground import bind_polynomial_acquisition_insights
+        from .polynomial_insight_engine import PolynomialInsightEngine
+
+        engine = kwargs.pop("engine", None) or PolynomialInsightEngine()
+        if options is None:
+            report = engine.analyze(
+                self.identification,
+                acquisition_costs=kwargs.pop("acquisition_costs", None),
+                default_cost=kwargs.pop("default_cost", 1),
+            )
+        else:
+            if "acquisition_costs" in kwargs or "default_cost" in kwargs:
+                raise ValueError("acquisition_costs/default_cost require generated full-carrier options")
+            report = engine.analyze(self.identification, options)
+        return bind_polynomial_acquisition_insights(
+            document, self, report, **kwargs
+        )
+
+    def expand_hypothesis_degree(
+        self,
+        document: PolynomialTraceGroundDocument,
+        options=None,
+        **kwargs: Any,
+    ):
+        """Expand this trace fit by one polynomial degree and discover new modes."""
+        from .polynomial_hypothesis_expansion import PolynomialHypothesisExpansionEngine
+        engine = kwargs.pop("engine", None) or PolynomialHypothesisExpansionEngine()
+        return engine.analyze(document, self, options, **kwargs)
+
     def build_candidate_ground(
         self,
         document: PolynomialTraceGroundDocument,
