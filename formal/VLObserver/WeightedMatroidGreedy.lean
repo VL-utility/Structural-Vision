@@ -4,8 +4,8 @@
   This module isolates the exact exchange principle behind the weighted
   matroid greedy theorem. A greedy basis is optimal when every non-terminal
   competing basis admits a basis exchange that strictly decreases a natural
-  distance to the greedy basis without increasing cost. Strong induction on
-  that distance proves global minimum cost.
+  distance to the greedy basis without increasing cost. Induction on an upper
+  bound for that distance proves global minimum cost.
 
   The finite-field acquisition engine supplies the concrete independent-row
   selection and replay evidence. Deriving this exchange certificate directly
@@ -50,41 +50,46 @@ variable {Element : Type u}
 /-- The weighted exchange law implies that the greedy basis has minimum cost
 among all bases.
 
-The proof repeatedly exchanges toward the greedy basis. Each exchange keeps
-the candidate inside the basis family, strictly decreases the natural
-distance, and does not increase cost. The process terminates because Nat is
-well-founded.
+We prove the stronger statement that every basis whose distance is at most
+the chosen bound costs at least as much as the greedy basis. At successor
+bounds, one exchange strictly decreases the distance, bringing the next
+basis within the previous bound. Ordinary induction on the bound therefore
+proves termination without relying on an imported strong-induction theorem.
 -/
 theorem greedyBasis_minimumCost
     (system : WeightedGreedyExchangeSystem Element) :
     ∀ basis, system.IsBasis basis →
       system.totalCost system.greedyBasis ≤ system.totalCost basis := by
-  intro basis basis_isBasis
   have descend :
-      ∀ distanceValue,
+      ∀ bound,
         ∀ candidate,
-          system.distance candidate = distanceValue →
+          system.distance candidate ≤ bound →
           system.IsBasis candidate →
           system.totalCost system.greedyBasis ≤ system.totalCost candidate := by
-    intro distanceValue
-    induction distanceValue using Nat.strong_induction_on with
-    | h distanceValue smaller =>
-      intro candidate candidate_distance candidate_isBasis
-      by_cases terminal : distanceValue = 0
-      · subst distanceValue
-        exact system.terminalOptimal candidate candidate_isBasis candidate_distance
-      · have nonterminal : system.distance candidate ≠ 0 := by
-          rw [candidate_distance]
-          exact terminal
-        obtain ⟨nextBasis, next_isBasis, next_distance, next_cost⟩ :=
-          system.exchangeStep candidate candidate_isBasis nonterminal
-        have next_is_smaller : system.distance nextBasis < distanceValue :=
-          lt_of_lt_of_eq next_distance candidate_distance
+    intro bound
+    induction bound with
+    | zero =>
+      intro candidate distanceBound candidate_isBasis
+      have distanceZero : system.distance candidate = 0 := by
+        cases distance : system.distance candidate with
+        | zero => rfl
+        | succ value => simp [distance] at distanceBound
+      exact system.terminalOptimal candidate candidate_isBasis distanceZero
+    | succ bound inductionHypothesis =>
+      intro candidate distanceBound candidate_isBasis
+      by_cases distanceZero : system.distance candidate = 0
+      · exact system.terminalOptimal candidate candidate_isBasis distanceZero
+      · obtain ⟨nextBasis, next_isBasis, next_distance, next_cost⟩ :=
+          system.exchangeStep candidate candidate_isBasis distanceZero
+        have next_lt_succ : system.distance nextBasis < Nat.succ bound :=
+          Nat.lt_of_lt_of_le next_distance distanceBound
+        have next_within_bound : system.distance nextBasis ≤ bound :=
+          Nat.le_of_lt_succ next_lt_succ
         exact le_trans
-          (smaller (system.distance nextBasis) next_is_smaller
-            nextBasis rfl next_isBasis)
+          (inductionHypothesis nextBasis next_within_bound next_isBasis)
           next_cost
-  exact descend (system.distance basis) basis rfl basis_isBasis
+  intro basis basis_isBasis
+  exact descend (system.distance basis) basis (Nat.le_refl _) basis_isBasis
 
 /-- The greedy basis is itself a basis, so the minimum-cost theorem always
 compares members of the same feasible basis family.
