@@ -75,6 +75,7 @@ Prioritize:
 6. [x] Bounded exact minimum-cost affine sensor subset selection against a required observable target; general online active measurement and predictive description selection remain open.
 7. [x] Typed affine observation non-factorization witnesses and necessary sensor-acquisition constraints; generalized diagnostics for other Ground families remain open.
 8. [x] Exact sparse polynomial Koopman observer closure for declared nonlinear finite-field Grounds, with feature/term/work budgets and source-bound receipts; black-box law discovery and online nonlinear refinement remain open.
+9. [x] Exact bounded-degree polynomial action identification from source-bound transition traces, including complete coefficient nullspaces, distinguishing inputs, epistemic receipts, and unique-only candidate Ground materialization; unrestricted black-box law discovery remains open.
 
 Additional domain libraries—projective geometry, Hodge structures, sheaves, symplectic transfer, SAT, and nonlinear operator Ground construction—enter as optional mathematics modules behind the same result and resource contracts.
 
@@ -92,7 +93,7 @@ Additional domain libraries—projective geometry, Hodge structures, sheaves, sy
 
 **M2 delivered in the first vertical slice:** bounded raw-byte Grounds, five typed lenses, source-linked byte observations, rational JSON, and exact lens tests are merged. Remote tensor/Safetensors acquisition and model graph lenses remain scheduled with M6.
 
-**M3 now includes exact finite future-observation quotients (all-horizon and bounded-horizon), all-state rational weighted residual geometry, Ground-guided finite-window WFA refinement challenged by an exact all-word verifier, prime-field affine observer quotients, bounded exhaustive sensor selection, dual non-factorization diagnostics, and sparse polynomial Koopman closure for declared nonlinear finite-field Grounds. The Lean kernel formalizes quotient preservation, bounded-horizon layer transitions, residual-coordinate commuting, affine source/quotient transition commutation with biases, affine obstruction-to-non-factorization, and linearity of nonlinear Koopman pullback. Black-box nonlinear law discovery, general online active measurement, and neural-Ground observer composition remain open.
+**M3 now includes exact finite future-observation quotients (all-horizon and bounded-horizon), all-state rational weighted residual geometry, Ground-guided finite-window WFA refinement challenged by an exact all-word verifier, prime-field affine observer quotients, bounded exhaustive sensor selection, dual non-factorization diagnostics, and sparse polynomial Koopman closure for declared nonlinear finite-field Grounds. The Lean kernel formalizes quotient preservation, bounded-horizon layer transitions, residual-coordinate commuting, affine source/quotient transition commutation with biases, affine obstruction-to-non-factorization, and linearity of nonlinear Koopman pullback. Bounded-degree exact finite-field law identification from admitted traces is now implemented, while unrestricted black-box nonlinear law discovery, general online active measurement, and neural-Ground observer composition remain open.
 
 ## M4 — Structural memory and replay
 

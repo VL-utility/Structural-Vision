@@ -162,6 +162,22 @@ See [DataGround and exact finite observers](docs/data-ground.md) and run:
 python examples/finite_observer.py
 ```
 
+## Source-grounded polynomial trace identification
+
+Observed transition traces can now be bound to a finite-field polynomial
+hypothesis Ground. The exact identifier returns either a unique law within the
+declared total-degree class or the full affine family of compatible laws with
+distinguishing inputs. Only unique fits can be materialized as candidate
+PolynomialGrounds; their provenance retains the parent trace SourceRef and
+identification receipt.
+
+See [Source-grounded polynomial trace identification](docs/polynomial-trace-identification.md)
+and run:
+
+```bash
+python examples/polynomial_trace_identification.py
+```
+
 ## Durable structural memory
 
 Ground specifications, observation receipts, and deterministic results can be stored as immutable content-addressed revisions. Source bytes are held in verified 4 KiB CAS pages with range reads; an append-only hash-chained journal controls revision history and checkpoints are checked against their journal prefix. Cache admission binds the exact source, representation, Ground, intention, realizer, operation contract, and evidence scope.
