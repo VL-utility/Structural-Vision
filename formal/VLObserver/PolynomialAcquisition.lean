@@ -64,6 +64,76 @@ theorem kernel_eq_zero
 
 end RankCompleteResponse
 
+/-- A pivot-row certificate records a selected set of distinct acquisition
+rows and a decoder for the resulting square response. The response is stored
+as its individual query coordinates, so restricting an observation to the
+selected rows is an explicit operation.
+
+The correctness field is the square-subsystem inverse contract: decoding the
+selected rows of every response reconstructs the original coefficient. In
+the Python finite-field realization, the decoder is materialized as the
+left-inverse matrix L and checked by the exact identity L * R = I.
+-/
+structure PivotRowResponseCertificate
+    (Scalar : Type u) (Coefficient : Type v)
+    (QueryCount PivotCount : Nat) where
+  response : Coefficient → Fin QueryCount → Scalar
+  pivotRows : Fin PivotCount → Fin QueryCount
+  pivotRowsInjective : Function.Injective pivotRows
+  decodePivotRows : (Fin PivotCount → Scalar) → Coefficient
+  decodePivotRows_correct : ∀ coefficient,
+    decodePivotRows
+      (fun pivot => response coefficient (pivotRows pivot)) = coefficient
+
+namespace PivotRowResponseCertificate
+
+variable {Scalar : Type u} {Coefficient : Type v}
+variable {QueryCount PivotCount : Nat}
+
+/-- A decoder for the selected square subsystem extends to a decoder for the
+full acquired response by ignoring all non-pivot rows.
+-/
+def toRankCompleteResponse
+    (certificate :
+      PivotRowResponseCertificate Scalar Coefficient QueryCount PivotCount) :
+    RankCompleteResponse Coefficient (Fin QueryCount → Scalar) where
+  response := fun coefficient query =>
+    certificate.response coefficient query
+  recover := fun observations =>
+    certificate.decodePivotRows
+      (fun pivot => observations (certificate.pivotRows pivot))
+  recoverResponse := by
+    intro coefficient
+    exact certificate.decodePivotRows_correct coefficient
+
+/-- The full response is injective whenever its selected pivot rows admit an
+exact decoder.
+-/
+theorem fullResponse_injective
+    (certificate :
+      PivotRowResponseCertificate Scalar Coefficient QueryCount PivotCount) :
+    Function.Injective certificate.response :=
+  certificate.toRankCompleteResponse.response_injective
+
+/-- The pivot-restricted response is itself injective. -/
+theorem pivotResponse_injective
+    (certificate :
+      PivotRowResponseCertificate Scalar Coefficient QueryCount PivotCount) :
+    Function.Injective
+      (fun coefficient pivot =>
+        certificate.response coefficient (certificate.pivotRows pivot)) := by
+  intro left right samePivotResponse
+  calc
+    left = certificate.decodePivotRows
+        (fun pivot => certificate.response left (certificate.pivotRows pivot)) :=
+      (certificate.decodePivotRows_correct left).symm
+    _ = certificate.decodePivotRows
+        (fun pivot => certificate.response right (certificate.pivotRows pivot)) :=
+      congrArg certificate.decodePivotRows samePivotResponse
+    _ = right := certificate.decodePivotRows_correct right
+
+end PivotRowResponseCertificate
+
 /-- For a coefficient-response map, full column rank means injectivity.
 
 For a finite-field evaluation matrix R : GF(p)^(m×k), this is the standard
