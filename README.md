@@ -162,6 +162,21 @@ See [DataGround and exact finite observers](docs/data-ground.md) and run:
 python examples/finite_observer.py
 ```
 
+## Shared polynomial transition acquisition
+
+When polynomial trace identification is underdetermined, Structural Vision can
+select a least-cost set of shared action/state transitions whose successor
+vectors jointly complete the coefficient-nullspace rank for every action.
+The exhaustive optimum is scoped to the declared candidate set and is bound
+to the trace source and identification receipt.
+
+See [Shared polynomial transition acquisition](docs/polynomial-shared-acquisition.md)
+and run:
+
+```bash
+python examples/polynomial_shared_acquisition.py
+```
+
 ## Source-grounded polynomial trace identification
 
 Observed transition traces can now be bound to a finite-field polynomial

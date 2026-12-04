@@ -163,3 +163,8 @@ residual, and Koopman contracts.
 Future work should formalize the finite-field interpolation and nullspace
 witness theorem, add independent solver cross-checks, and connect distinguishing
 queries to an active measurement planner that accounts for acquisition cost.
+
+
+## Shared acquisition planning
+
+When traces leave coefficient ambiguity, call `identified.plan_acquisitions(document, ...)`. The planner deduplicates action/state inputs across output coordinates because each transition returns the complete successor vector. It exhaustively minimizes exact rational acquisition cost over the generated witness states or explicitly supplied alternatives, subject to full nullspace rank for every action. The source-bound plan has its own intention, representation, receipt, replay, and resource accounting. See [Shared polynomial transition acquisition](polynomial-shared-acquisition.md). The planner does not execute acquisitions and claims optimality only within its declared candidate set.
