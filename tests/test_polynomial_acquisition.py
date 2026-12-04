@@ -77,6 +77,67 @@ def test_cost_aware_joint_selection_uses_the_cheapest_rank_complete_state_set():
     assert plan.verify()
 
 
+def test_pivot_row_decoder_is_exact_and_reconstructs_every_nullspace_direction():
+    from structural_vision.polynomial_trace_ground import PolynomialTraceGroundDocument
+
+    document = PolynomialTraceGroundDocument.from_data_ground(trace_document())
+    identification = document.identify().identification
+    plan = minimum_cost_polynomial_acquisitions(identification)
+    assert plan is not None and plan.verify()
+
+    field_prime = identification.prime
+    for action_rank in plan.selected_evaluation.action_ranks:
+        assert len(action_rank.pivot_row_indices) == action_rank.nullity
+        assert len(set(action_rank.pivot_row_indices)) == action_rank.nullity
+        assert len(action_rank.left_inverse_matrix) == action_rank.nullity
+        assert all(
+            len(row) == action_rank.selected_acquisition_count
+            for row in action_rank.left_inverse_matrix
+        )
+        action_fit = next(
+            item for item in identification.action_fits
+            if item.action_name == action_rank.action
+        )
+        nullspace = action_fit.coordinates[0].nullspace_basis
+        selected_options = tuple(
+            option for option in plan.selected_options
+            if option.action == action_rank.action
+        )
+        response_rows = tuple(
+            tuple(poly.evaluate(option.state) for poly in nullspace)
+            for option in selected_options
+        )
+        for coefficient_row in range(action_rank.nullity):
+            for coefficient_column in range(action_rank.nullity):
+                value = sum(
+                    action_rank.left_inverse_matrix[coefficient_row][query_index]
+                    * response_rows[query_index][coefficient_column]
+                    for query_index in range(len(response_rows))
+                ) % field_prime
+                assert value == int(coefficient_row == coefficient_column)
+
+        pivot_names = tuple(
+            action_rank.acquisition_names[index]
+            for index in action_rank.pivot_row_indices
+        )
+        assert len(pivot_names) == action_rank.nullity
+        assert action_rank.to_dict()["left_inverse_certificate_present"] is True
+
+    forged_rank = replace(
+        plan.selected_evaluation.action_ranks[0],
+        left_inverse_matrix=(
+            (0,) * plan.selected_evaluation.action_ranks[0].selected_acquisition_count,
+        ),
+    )
+    forged_ranks = (forged_rank,) + plan.selected_evaluation.action_ranks[1:]
+    forged_eval = replace(plan.selected_evaluation, action_ranks=forged_ranks)
+    forged_evaluations = tuple(
+        forged_eval if item.option_names == plan.selected_names else item
+        for item in plan.evaluations
+    )
+    assert not replace(plan, evaluations=forged_evaluations).verify()
+
+
 def test_source_bound_acquisition_plan_binds_identification_and_replays_optimality():
     from structural_vision.polynomial_trace_ground import PolynomialTraceGroundDocument
     document = PolynomialTraceGroundDocument.from_data_ground(trace_document())

@@ -73,15 +73,38 @@ Gaussian elimination or formally verify the Python RREF routine; the latter
 remains tested by the exact finite-field Python implementation and its
 independent replay.
 
-## Scope and next bridge
+## Constructive pivot-row decoder
 
-This theorem is conditional on the response map being full column rank. The
-Python planner already evaluates the concrete finite-field matrix and selects
-a subset whose exact RREF rank equals the common nullity. The next formal
-bridge would encode the matrix entries and prove that the exact pivot/rank
-certificate produced by the implementation establishes the abstract
-left-inverse contract. That is a separate step from the identifiability
-theorem proved here.
+For a rank-complete response matrix R in GF(p)^(m x k), the planner now
+exports an explicit decoder rather than only the rank value. It finds
+independent rows by computing pivot columns of R^T. Let the selected row
+indices be i_1,...,i_k, and let B in GF(p)^(k x k) be the corresponding
+square submatrix. Since these rows are independent, B is invertible. If P_I
+selects those rows, the planner constructs
+
+    L = B^(-1) P_I in GF(p)^(k x m),      L R = I_k.
+
+The exported certificate contains the pivot row indices, their acquisition
+names, and every entry of L. The implementation verifies both B^(-1) B = I_k
+and L R = I_k with exact prime-field matrix multiplication before accepting
+the certificate. The decoder for an acquired response y = R c is therefore
+L y = c. Non-pivot observations are not needed for identifiability once the
+selected square subsystem is invertible.
+
+The Lean module adds `PivotRowResponseCertificate`. Its pivot-index map is
+injective, and its square-subsystem decoder reconstructs every coefficient.
+`toRankCompleteResponse` extends that decoder to the full response by
+restricting observations to the selected pivot rows. Lean proves that this
+extension is injective and that the pivot-restricted response is injective.
+
+The arithmetic boundary is deliberately explicit: Lean verifies the
+logical consequence of a valid pivot decoder, but does not yet derive the
+inverse matrix from the serialized modular entries or prove the Python RREF
+algorithm. The Python planner computes and independently replays those exact
+identities. A future formal arithmetic layer can replace this trusted
+certificate boundary without changing the identifiability theorem.
+
+## Evidence boundary
 
 The theorem says nothing about whether caller-supplied successor vectors
 were genuinely measured by physical hardware. That is the separate evidence

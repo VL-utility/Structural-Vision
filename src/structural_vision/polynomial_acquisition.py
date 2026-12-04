@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any, Mapping, Sequence
 
-from .affine_observer import PrimeField, _rref
+from .affine_observer import PrimeField, _matrix_multiply, _rref
 from .polynomial_identification import PolynomialIdentificationResult
 
 MAX_POLYNOMIAL_ACQUISITION_OPTIONS = 16
@@ -84,6 +84,9 @@ class PolynomialActionAcquisitionRank:
     nullity: int
     rank: int
     selected_acquisition_count: int
+    acquisition_names: tuple[str, ...] = ()
+    pivot_row_indices: tuple[int, ...] = ()
+    left_inverse_matrix: tuple[tuple[int, ...], ...] = ()
 
     @property
     def complete(self) -> bool:
@@ -96,6 +99,10 @@ class PolynomialActionAcquisitionRank:
             "nullity": self.nullity,
             "rank": self.rank,
             "selected_acquisition_count": self.selected_acquisition_count,
+            "acquisition_names": list(self.acquisition_names),
+            "pivot_row_indices": list(self.pivot_row_indices),
+            "left_inverse_matrix": [list(row) for row in self.left_inverse_matrix],
+            "left_inverse_certificate_present": self.nullity == 0 or len(self.left_inverse_matrix) == self.nullity,
             "complete": self.complete,
         }
 
@@ -294,9 +301,72 @@ def _shared_action_nullspace(
     return tuple(result)
 
 
+def _pivot_row_left_inverse(
+    rows: tuple[tuple[int, ...], ...],
+    field: PrimeField,
+    *,
+    ncols: int,
+) -> tuple[tuple[int, ...], tuple[tuple[int, ...], ...]]:
+    """Construct L with L*R=I from exact independent rows of a full-rank R.
+
+    Row indices are found as pivot columns of R^T. The selected square block
+    is inverted by exact modular RREF, then embedded back into a k-by-m
+    decoder over all acquired rows. Every matrix identity is checked before
+    the witness is returned.
+    """
+    row_count = len(rows)
+    if ncols == 0:
+        return (), ()
+    if row_count < ncols or any(len(row) != ncols for row in rows):
+        raise ValueError("full-column-rank response has inconsistent dimensions")
+
+    transpose = tuple(
+        tuple(rows[row_index][column] for row_index in range(row_count))
+        for column in range(ncols)
+    )
+    _reduced_transpose, pivot_rows = _rref(transpose, field, ncols=row_count)
+    if len(pivot_rows) != ncols:
+        raise RuntimeError("full-rank response did not yield enough independent pivot rows")
+
+    square = tuple(rows[index] for index in pivot_rows)
+    augmented = tuple(
+        row + tuple(1 if row_index == column else 0 for column in range(ncols))
+        for row_index, row in enumerate(square)
+    )
+    reduced_augmented, pivot_columns = _rref(
+        augmented, field, ncols=2 * ncols
+    )
+    if pivot_columns != tuple(range(ncols)):
+        raise RuntimeError("selected pivot-row block is not invertible")
+    inverse = tuple(tuple(row[ncols:]) for row in reduced_augmented)
+    identity = tuple(
+        tuple(1 if row == column else 0 for column in range(ncols))
+        for row in range(ncols)
+    )
+    if _matrix_multiply(
+        inverse, square, field,
+        left_ncols=ncols, right_ncols=ncols,
+    ) != identity:
+        raise RuntimeError("exact pivot-block inverse failed its identity check")
+
+    decoder = [[0] * row_count for _ in range(ncols)]
+    for selected_column, original_row in enumerate(pivot_rows):
+        for coefficient_row in range(ncols):
+            decoder[coefficient_row][original_row] = inverse[coefficient_row][selected_column]
+    left_inverse = tuple(tuple(row) for row in decoder)
+    if _matrix_multiply(
+        left_inverse, rows, field,
+        left_ncols=row_count, right_ncols=ncols,
+    ) != identity:
+        raise RuntimeError("constructed acquisition decoder does not satisfy L*R=I")
+
+    return pivot_rows, left_inverse
+
 def _rank_evaluation(
     identification: PolynomialIdentificationResult,
     selected: tuple[PolynomialAcquisitionOption, ...],
+    *,
+    include_certificate: bool = False,
 ) -> tuple[tuple[PolynomialActionAcquisitionRank, ...], int]:
     field = PrimeField(identification.prime)
     ranks = []
@@ -313,8 +383,21 @@ def _rank_evaluation(
             rank = len(pivots)
         else:
             rank = 0
+        pivot_rows: tuple[int, ...] = ()
+        left_inverse: tuple[tuple[int, ...], ...] = ()
+        if include_certificate and rank == nullity:
+            pivot_rows, left_inverse = _pivot_row_left_inverse(
+                rows, field, ncols=nullity
+            )
         ranks.append(PolynomialActionAcquisitionRank(
-            action_name, coordinate_count, nullity, rank, len(relevant)
+            action_name,
+            coordinate_count,
+            nullity,
+            rank,
+            len(relevant),
+            tuple(option.name for option in relevant),
+            pivot_rows,
+            left_inverse,
         ))
         work_units += (
             len(relevant)
@@ -366,6 +449,22 @@ def _select_polynomial_acquisitions(
 
     if best_key is None or best_names is None:
         return None
+
+    # Keep the exhaustive search trace compact. Only the winning subset needs
+    # a decoder witness; non-winning subsets retain rank-only evidence.
+    selected_for_certificate = tuple(
+        option for option in normalized if option.name in best_names
+    )
+    certified_ranks, _certificate_work = _rank_evaluation(
+        identification, selected_for_certificate, include_certificate=True
+    )
+    certified_evaluation = PolynomialAcquisitionEvaluation(
+        best_names, best_key[0], True, True, certified_ranks
+    )
+    evaluations = [
+        certified_evaluation if item.option_names == best_names else item
+        for item in evaluations
+    ]
 
     work_total = 0
     for evaluation in evaluations:
