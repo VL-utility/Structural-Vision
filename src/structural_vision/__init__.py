@@ -128,6 +128,12 @@ from .polynomial_acquisition_ground import (
     PolynomialAcquisitionPlanResult,
     plan_polynomial_trace_acquisitions,
 )
+from .polynomial_acquisition_reconciliation import (
+    POLYNOMIAL_ACQUISITION_RECONCILIATION_SCHEMA,
+    PolynomialAcquisitionReconciliationRefused,
+    PolynomialAcquisitionReconciliationResult,
+    reconcile_polynomial_trace_acquisitions,
+)
 from .weighted_ground import (
     FiniteWeightedObserverResult,
     observe_weighted_field,
@@ -539,6 +545,9 @@ __all__ = [
     "PolynomialAcquisitionOption",
     "PolynomialAcquisitionPlanRefused",
     "PolynomialAcquisitionPlanResult",
+    "POLYNOMIAL_ACQUISITION_RECONCILIATION_SCHEMA",
+    "PolynomialAcquisitionReconciliationRefused",
+    "PolynomialAcquisitionReconciliationResult",
     "PolynomialAcquisitionSelection",
     "PolynomialActionAcquisitionRank",
     "PolynomialActionIdentification",
@@ -668,6 +677,7 @@ __all__ = [
     "identify_polynomial_actions",
     "minimum_cost_polynomial_acquisitions",
     "plan_polynomial_trace_acquisitions",
+    "reconcile_polynomial_trace_acquisitions",
     "identify_polynomial_trace_ground",
     "observe_polynomial_ground",
     "observe_affine_ground",

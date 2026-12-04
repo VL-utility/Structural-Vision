@@ -219,6 +219,21 @@ class PolynomialAcquisitionPlanResult:
             and self.receipt.verify()
         )
 
+    def reconcile_observations(
+        self,
+        document: PolynomialTraceGroundDocument,
+        measured_samples: Sequence[Any],
+        **kwargs: Any,
+    ):
+        """Append caller-supplied returned transitions and rerun identification."""
+        from .polynomial_acquisition_reconciliation import (
+            reconcile_polynomial_trace_acquisitions,
+        )
+
+        return reconcile_polynomial_trace_acquisitions(
+            document, self, measured_samples, **kwargs
+        )
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "schema": "structural-vision.polynomial-shared-acquisition-plan-result.v1",
