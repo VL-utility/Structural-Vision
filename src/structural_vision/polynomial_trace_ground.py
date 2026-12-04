@@ -583,6 +583,22 @@ class PolynomialTraceIdentificationResult:
             "receipt": self.receipt.to_dict(),
         }
 
+    def plan_acquisitions(
+        self,
+        document: PolynomialTraceGroundDocument,
+        options=None,
+        **kwargs: Any,
+    ):
+        """Plan minimum-cost shared action/state measurements for remaining ambiguity."""
+        from .polynomial_acquisition_ground import plan_polynomial_trace_acquisitions
+
+        return plan_polynomial_trace_acquisitions(
+            document,
+            self,
+            options,
+            **kwargs,
+        )
+
     def build_candidate_ground(
         self,
         document: PolynomialTraceGroundDocument,

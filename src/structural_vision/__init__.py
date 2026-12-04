@@ -114,6 +114,20 @@ from .polynomial_trace_ground import (
     PolynomialTraceIdentificationResult,
     identify_polynomial_trace_ground,
 )
+from .polynomial_acquisition import (
+    MAX_POLYNOMIAL_ACQUISITION_OPTIONS,
+    PolynomialAcquisitionEvaluation,
+    PolynomialAcquisitionOption,
+    PolynomialAcquisitionSelection,
+    PolynomialActionAcquisitionRank,
+    default_polynomial_acquisition_options,
+    minimum_cost_polynomial_acquisitions,
+)
+from .polynomial_acquisition_ground import (
+    PolynomialAcquisitionPlanRefused,
+    PolynomialAcquisitionPlanResult,
+    plan_polynomial_trace_acquisitions,
+)
 from .weighted_ground import (
     FiniteWeightedObserverResult,
     observe_weighted_field,
@@ -511,6 +525,7 @@ __all__ = [
     "SensorSubsetEvaluation",
     "MAX_AFFINE_SENSOR_OPTIONS",
     "PrimeField",
+    "MAX_POLYNOMIAL_ACQUISITION_OPTIONS",
     "MAX_POLYNOMIAL_ACTIONS",
     "MAX_POLYNOMIAL_OBSERVATIONS",
     "MAX_POLYNOMIAL_PRIME",
@@ -520,6 +535,12 @@ __all__ = [
     "POLYNOMIAL_TRACE_RESULT_SCHEMA",
     "Polynomial",
     "PolynomialAction",
+    "PolynomialAcquisitionEvaluation",
+    "PolynomialAcquisitionOption",
+    "PolynomialAcquisitionPlanRefused",
+    "PolynomialAcquisitionPlanResult",
+    "PolynomialAcquisitionSelection",
+    "PolynomialActionAcquisitionRank",
     "PolynomialActionIdentification",
     "PolynomialCoordinateFit",
     "PolynomialDistinguishingQuery",
@@ -643,7 +664,10 @@ __all__ = [
     "observe_payload",
     "observe_weighted_field",
     "build_polynomial_observer_quotient",
+    "default_polynomial_acquisition_options",
     "identify_polynomial_actions",
+    "minimum_cost_polynomial_acquisitions",
+    "plan_polynomial_trace_acquisitions",
     "identify_polynomial_trace_ground",
     "observe_polynomial_ground",
     "observe_affine_ground",
