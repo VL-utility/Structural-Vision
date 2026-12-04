@@ -50,6 +50,7 @@ _IDENTIFICATION_CAPABILITIES = (
     "bounded-degree-polynomial-hypothesis-class",
     "complete-affine-coefficient-solution-family",
     "nullspace-based-distinguishing-inputs",
+    "rank-complete-nullspace-recovery-query-basis",
     "deterministic-identification-replay",
 )
 
@@ -114,13 +115,21 @@ def _evidence_scope(document: "PolynomialTraceGroundDocument") -> str:
 def _witnesses(
     identification: PolynomialIdentificationResult,
 ) -> tuple[str, ...]:
-    return tuple(
+    distinguishing = tuple(
         canonical_digest(
             "structural-vision.polynomial-trace-distinguishing-query.v1",
             query.to_dict(),
         )
         for query in identification.distinguishing_queries
     )
+    recovery = tuple(
+        canonical_digest(
+            "structural-vision.polynomial-trace-recovery-query.v1",
+            query.to_dict(),
+        )
+        for query in identification.recovery_queries
+    )
+    return distinguishing + recovery
 
 
 def _memory_estimate(identification: PolynomialIdentificationResult) -> int:
@@ -177,6 +186,7 @@ def _receipt_metadata(
         },
         "unique_within_hypothesis_class": identification.unique,
         "distinguishing_query_count": len(identification.distinguishing_queries),
+        "recovery_query_count": len(identification.recovery_queries),
         "construction_work_units": identification.work_units,
         "witness_search_work_units": identification.witness_search_units,
         "verification_work_units": verification_work_units,
@@ -455,6 +465,10 @@ class PolynomialTraceIdentificationResult:
     @property
     def distinguishing_queries(self):
         return self.identification.distinguishing_queries
+
+    @property
+    def recovery_queries(self):
+        return self.identification.recovery_queries
 
     def verify(self, document: PolynomialTraceGroundDocument) -> bool:
         """Reconstruct the exact solution family and verify every bound identity."""

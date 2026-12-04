@@ -75,7 +75,7 @@ Prioritize:
 6. [x] Bounded exact minimum-cost affine sensor subset selection against a required observable target; general online active measurement and predictive description selection remain open.
 7. [x] Typed affine observation non-factorization witnesses and necessary sensor-acquisition constraints; generalized diagnostics for other Ground families remain open.
 8. [x] Exact sparse polynomial Koopman observer closure for declared nonlinear finite-field Grounds, with feature/term/work budgets and source-bound receipts; black-box law discovery and online nonlinear refinement remain open.
-9. [x] Exact bounded-degree polynomial action identification from source-bound transition traces, including complete coefficient nullspaces, distinguishing inputs, epistemic receipts, and unique-only candidate Ground materialization; unrestricted black-box law discovery remains open.
+9. [x] Exact bounded-degree polynomial action identification from source-bound transition traces, including complete coefficient nullspaces, rank-complete recovery-query bases, distinguishing inputs, epistemic receipts, and unique-only candidate Ground materialization; unrestricted black-box law discovery and minimum-cost shared acquisition planning remain open.
 
 Additional domain libraries—projective geometry, Hodge structures, sheaves, symplectic transfer, SAT, and nonlinear operator Ground construction—enter as optional mathematics modules behind the same result and resource contracts.
 

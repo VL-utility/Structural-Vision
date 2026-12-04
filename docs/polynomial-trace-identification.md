@@ -49,6 +49,7 @@ and computes the complete coefficient nullspace. The result contains:
 - The design rank and monomial count for each action coordinate.
 - A basis for every unconstrained coefficient direction.
 - An exact distinguishing input for each nonzero nullspace direction.
+- A rank-complete recovery-query basis whose response matrix has full column rank on the coefficient nullspace.
 - Explicit work and witness-search accounting.
 
 A coordinate is unique precisely when its nullspace is zero. An action is
@@ -59,6 +60,37 @@ This is an exact statement relative to the supplied sample set and the
 declared reduced-polynomial total-degree class. It is not unrestricted
 nonlinear law discovery, and it does not establish that an external physical
 system is faithfully captured by that class.
+
+### Rank-complete recovery queries
+
+The individual distinguishing inputs separate the representative candidate
+from each basis direction, but those individual witnesses need not collectively
+identify every linear combination of nullspace directions. The identifier
+therefore also constructs a recovery-query basis.
+
+Let (N_1,ldots,N_k) be a basis of the coefficient nullspace. A query at state
+(x) contributes the row
+
+[
+r(x)=(N_1(x),ldots,N_k(x)).
+]
+
+The planner maintains the span of previously acquired rows. If its nullspace
+still contains a nonzero coefficient vector (lambda), it forms the
+nonzero polynomial (G_lambda=sum_ilambda_iN_i) and constructs a state
+where (G_lambda(x)
+e0). The new row is therefore independent of all
+previous rows. After exactly (k) such queries, the response matrix has full
+column rank and the remaining coefficient ambiguity is eliminated.
+
+This construction does not enumerate the carrier (GF(p)^n). Each recovery
+query records its response against every nullspace basis polynomial, allowing
+the predicted output for any affine-family coefficient vector to be evaluated
+exactly. For a coordinate with nullity (k), the construction returns exactly (k)
+independent queries. Since each transition observation supplies only one
+scalar for that output coordinate, this is cardinality-minimal for that
+coordinate. Sharing acquisition inputs across output coordinates and
+minimizing external measurement cost remain separate planning problems.
 
 ## Source, Ground, intention, and receipt
 
@@ -123,8 +155,10 @@ The implementation uses exact finite-field arithmetic, declared monomial and
 work budgets, and deterministic full recomputation for result verification.
 The verification replay uses the same Python identification implementation;
 it is not yet an independently implemented second solver or a Lean proof of
-the interpolation theorem. The existing Lean kernel continues to cover the
-representation, observer, affine, residual, and Koopman contracts.
+the interpolation and recovery-query theorems. The recovery-query construction
+is checked by exact nullspace recomputation and finite-field tests. The
+existing Lean kernel continues to cover the representation, observer, affine,
+residual, and Koopman contracts.
 
 Future work should formalize the finite-field interpolation and nullspace
 witness theorem, add independent solver cross-checks, and connect distinguishing
