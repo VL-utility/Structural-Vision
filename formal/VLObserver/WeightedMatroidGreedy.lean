@@ -15,37 +15,42 @@
 
 namespace VLObserver
 
-universe u
+universe u v
 
-/-- A weighted greedy system together with the exchange law that characterizes
-a greedy basis.
+/-- A weighted greedy system together with its cost comparison relation and
+the exchange law that characterizes a greedy basis.
 
 `distance` measures how far a competing basis is from the greedy basis. The
 `exchangeStep` field is the weighted basis-exchange property: unless the
 competitor is already at distance zero, a valid basis exchange moves strictly
 closer to the greedy basis without increasing total cost.
 
-Costs are natural numbers here. Exact rational runtime costs can be scaled to
-natural numbers by multiplying by a common positive denominator.
+The cost relation is explicit rather than relying on a typeclass or an
+external algebra library. It can therefore represent exact rational order,
+scaled natural-number order, or another transitive comparison.
 -/
-structure WeightedGreedyExchangeSystem (Element : Type u) where
+structure WeightedGreedyExchangeSystem
+    (Element : Type u) (Cost : Type v) where
   IsBasis : List Element → Prop
   greedyBasis : List Element
-  totalCost : List Element → Nat
+  totalCost : List Element → Cost
+  costLE : Cost → Cost → Prop
+  costLE_trans : ∀ {first middle last},
+    costLE first middle → costLE middle last → costLE first last
   distance : List Element → Nat
   greedyBasis_isBasis : IsBasis greedyBasis
   terminalOptimal : ∀ basis, IsBasis basis →
-    distance basis = 0 → totalCost greedyBasis ≤ totalCost basis
+    distance basis = 0 → costLE (totalCost greedyBasis) (totalCost basis)
   exchangeStep : ∀ basis, IsBasis basis →
     distance basis ≠ 0 →
     ∃ nextBasis,
       IsBasis nextBasis ∧
       distance nextBasis < distance basis ∧
-      totalCost nextBasis ≤ totalCost basis
+      costLE (totalCost nextBasis) (totalCost basis)
 
 namespace WeightedGreedyExchangeSystem
 
-variable {Element : Type u}
+variable {Element : Type u} {Cost : Type v}
 
 /-- The weighted exchange law implies that the greedy basis has minimum cost
 among all bases.
@@ -57,15 +62,19 @@ basis within the previous bound. Ordinary induction on the bound therefore
 proves termination without relying on an imported strong-induction theorem.
 -/
 theorem greedyBasis_minimumCost
-    (system : WeightedGreedyExchangeSystem Element) :
+    (system : WeightedGreedyExchangeSystem Element Cost) :
     ∀ basis, system.IsBasis basis →
-      system.totalCost system.greedyBasis ≤ system.totalCost basis := by
+      system.costLE
+        (system.totalCost system.greedyBasis)
+        (system.totalCost basis) := by
   have descend :
       ∀ bound,
         ∀ candidate,
           system.distance candidate ≤ bound →
           system.IsBasis candidate →
-          system.totalCost system.greedyBasis ≤ system.totalCost candidate := by
+          system.costLE
+            (system.totalCost system.greedyBasis)
+            (system.totalCost candidate) := by
     intro bound
     induction bound with
     | zero =>
@@ -85,7 +94,7 @@ theorem greedyBasis_minimumCost
           Nat.lt_of_lt_of_le next_distance distanceBound
         have next_within_bound : system.distance nextBasis ≤ bound :=
           Nat.le_of_lt_succ next_lt_succ
-        exact le_trans
+        exact system.costLE_trans
           (inductionHypothesis nextBasis next_within_bound next_isBasis)
           next_cost
   intro basis basis_isBasis
@@ -95,7 +104,7 @@ theorem greedyBasis_minimumCost
 compares members of the same feasible basis family.
 -/
 theorem greedyBasis_feasible
-    (system : WeightedGreedyExchangeSystem Element) :
+    (system : WeightedGreedyExchangeSystem Element Cost) :
     system.IsBasis system.greedyBasis :=
   system.greedyBasis_isBasis
 
