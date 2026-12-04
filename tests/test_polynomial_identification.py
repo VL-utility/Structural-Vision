@@ -296,8 +296,8 @@ def test_recovery_queries_form_a_full_rank_basis_for_every_coefficient_ambiguity
     from itertools import product
 
     result = identify_polynomial_actions(
-        (),
-        ("unobserved",),
+        (PolynomialTransitionSample("step", (0, 0), (0, 0)),),
+        ("step",),
         prime=2,
         state_dimension=2,
         max_total_degree=1,

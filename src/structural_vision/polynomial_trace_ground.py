@@ -50,6 +50,7 @@ _IDENTIFICATION_CAPABILITIES = (
     "bounded-degree-polynomial-hypothesis-class",
     "complete-affine-coefficient-solution-family",
     "nullspace-based-distinguishing-inputs",
+    "rank-complete-nullspace-recovery-query-basis",
     "deterministic-identification-replay",
 )
 
