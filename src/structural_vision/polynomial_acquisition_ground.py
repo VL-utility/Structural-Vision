@@ -107,6 +107,10 @@ class PolynomialAcquisitionPlanResult:
     def total_cost(self) -> Fraction:
         return self.selection.total_cost
 
+    @property
+    def recovery_complete(self) -> bool:
+        return self.selection.recovery_complete
+
     def verify(self, document: PolynomialTraceGroundDocument) -> bool:
         """Replay source identification, every candidate subset, and receipt identities."""
         if not isinstance(document, PolynomialTraceGroundDocument):
