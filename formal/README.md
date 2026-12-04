@@ -8,7 +8,7 @@ The bounded observer development is in `VLObserver/BoundedObserverQuotient.lean`
 The weighted residual contract is in `VLObserver/WeightedResidual.lean`. It states two separate laws: scalar outputs factor through residual coordinates, and every source transition commutes with an action on those coordinates. An induction proves that the reduced-coordinate system reproduces the source output after every finite action word. The Python implementation additionally constructs the minimal exact rational invariant span and checks its matrix identities.
 
 
-The affine observer contract is in \`VLObserver/AffineObserver.lean\`. Its quotient transition has an explicit action-specific bias term. The Lean proof establishes that the projection of a source trajectory equals the trajectory of the affine quotient for every ordered finite action word, and that a factored observation is consequently preserved. The concrete prime-field basis and matrix identities are constructed and replay-checked in Python.
+The affine observer contract is in `VLObserver/AffineObserver.lean`. Its quotient transition has an explicit action-specific bias term. The Lean proof establishes that the projection of a source trajectory equals the trajectory of the affine quotient for every ordered finite action word, and that a factored observation is consequently preserved. The concrete prime-field basis and matrix identities are constructed and replay-checked in Python.
 
 
 The affine dual-obstruction contract is in `VLObserver/AffineObstruction.lean`. It formalizes that a state-difference witness annihilated by every current observer factor, but separated by a requested target, rules out any factorization through the current coordinates. The sensor contract isolates the necessary nonzero-pairing condition without claiming that one such condition is sufficient for a full sensor plan.
@@ -34,13 +34,13 @@ The package includes two source lineages:
 
 ## Canonical shared VL-Math extensions
 
-The small \`formal/VLMath\` tree in this repository is a vendored foundational subset, not a second source of truth for the complete evolving quotient theory. The canonical Lean developments are maintained in [VL-Math](https://github.com/VL-utility/VL-Math):
+The small `formal/VLMath` tree in this repository is a vendored foundational subset, not a second source of truth for the complete evolving quotient theory. The canonical Lean developments are maintained in [VL-Math](https://github.com/VL-utility/VL-Math):
 
 - [Time-varying future-observer completion](https://github.com/VL-utility/VL-Math/blob/main/VLMath/Core/TimeVaryingFutureObserver.lean) composes changing observer families with scheduled source dynamics. It proves maximality of the evolving future kernel and constructs the quotient transition between adjacent future quotients ([PR #38](https://github.com/VL-utility/VL-Math/pull/38)).
 - [Nested affine observer row spaces](https://github.com/VL-utility/VL-Math/blob/main/VLMath/Core/AffineObserverSubspace.lean) proves restriction and affine-commutation laws for nested pullback-invariant covector spaces ([PR #32](https://github.com/VL-utility/VL-Math/pull/32)).
 - [Affine observer coordinates](https://github.com/VL-utility/VL-Math/blob/main/VLMath/Core/AffineObserverCoordinates.lean) provides the chosen-basis matrix realization of the intrinsic future-observable feature space.
 
-Keep Structural Vision's \`VLObserver\` contracts focused on its own source-evidence, bounded-horizon, weighted-residual, and Ground-preservation boundaries. When a new theorem is general-purpose representation or quotient mathematics, extend VL-Math first and reference the canonical theorem here rather than copying a fork that can drift.
+Keep Structural Vision's `VLObserver` contracts focused on its own source-evidence, bounded-horizon, weighted-residual, and Ground-preservation boundaries. When a new theorem is general-purpose representation or quotient mathematics, extend VL-Math first and reference the canonical theorem here rather than copying a fork that can drift.
 
 ## Proof/implementation relationship
 
