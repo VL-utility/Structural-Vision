@@ -102,6 +102,7 @@ from .polynomial_identification import (
     PolynomialIdentificationRefused,
     PolynomialIdentificationResult,
     PolynomialIdentificationStatus,
+    PolynomialRecoveryQuery,
     PolynomialTransitionSample,
     identify_polynomial_actions,
 )
@@ -527,6 +528,7 @@ __all__ = [
     "PolynomialIdentificationRefused",
     "PolynomialIdentificationResult",
     "PolynomialIdentificationStatus",
+    "PolynomialRecoveryQuery",
     "PolynomialTraceGroundDocument",
     "PolynomialTraceGroundRefused",
     "PolynomialTraceIdentificationResult",

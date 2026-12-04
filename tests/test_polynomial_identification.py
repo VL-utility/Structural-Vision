@@ -290,3 +290,61 @@ def test_forged_candidate_or_query_evidence_fails_result_replay():
     )
     forged = replace(result, action_fits=(altered_action,))
     assert not forged.verify(samples, ("step",))
+
+
+def test_recovery_queries_form_a_full_rank_basis_for_every_coefficient_ambiguity():
+    from itertools import product
+
+    result = identify_polynomial_actions(
+        (),
+        ("unobserved",),
+        prime=2,
+        state_dimension=2,
+        max_total_degree=1,
+    )
+    assert not result.unique
+
+    for action_fit in result.action_fits:
+        for coordinate_fit in action_fit.coordinates:
+            nullity = len(coordinate_fit.nullspace_basis)
+            assert len(coordinate_fit.recovery_queries) == nullity
+            assert all(
+                len(query.nullspace_response) == nullity
+                for query in coordinate_fit.recovery_queries
+            )
+            # Every nonzero affine coefficient choice changes at least one
+            # recovery-query result, so no ambiguity survives the whole plan.
+            for coefficients in product(range(result.prime), repeat=nullity):
+                if not any(coefficients):
+                    continue
+                assert any(
+                    query.predict(coefficients) != query.candidate_value
+                    for query in coordinate_fit.recovery_queries
+                )
+
+
+def test_recovery_query_tampering_is_rejected_by_full_result_replay():
+    from dataclasses import replace
+
+    result = identify_polynomial_actions(
+        (),
+        ("unobserved",),
+        prime=2,
+        state_dimension=2,
+        max_total_degree=1,
+    )
+    fit = result.action_fits[0].coordinates[0]
+    altered_query = replace(
+        fit.recovery_queries[0],
+        query_index=fit.recovery_queries[0].query_index + 10,
+    )
+    altered_fit = replace(
+        fit,
+        recovery_queries=(altered_query,) + fit.recovery_queries[1:],
+    )
+    altered_action = replace(
+        result.action_fits[0],
+        coordinates=(altered_fit,) + result.action_fits[0].coordinates[1:],
+    )
+    forged = replace(result, action_fits=(altered_action,))
+    assert not forged.verify((), ("unobserved",))

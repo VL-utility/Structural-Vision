@@ -42,5 +42,9 @@ if identified.unique:
     print("observer feature dimension:", observer.feature_dimension)
     print("observer receipt valid:", observer.receipt.verify())
 else:
+    print("individual alternatives:")
     for query in identified.distinguishing_queries:
+        print("distinguish:", query.to_dict())
+    print("rank-complete recovery plan:")
+    for query in identified.recovery_queries:
         print("acquire transition:", query.to_dict())

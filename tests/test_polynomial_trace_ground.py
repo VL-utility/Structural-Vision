@@ -86,7 +86,10 @@ def test_underdetermined_fit_retains_nullspace_and_distinguishing_inputs():
     assert result.receipt.verify()
     assert result.verify(document)
     assert result.distinguishing_queries
-    assert len(result.receipt.witnesses) == len(result.distinguishing_queries)
+    assert result.recovery_queries
+    assert len(result.receipt.witnesses) == (
+        len(result.distinguishing_queries) + len(result.recovery_queries)
+    )
 
     for action_fit in result.identification.action_fits:
         for coordinate_fit in action_fit.coordinates:
@@ -104,6 +107,21 @@ def test_underdetermined_fit_retains_nullspace_and_distinguishing_inputs():
                         expected = sample.next_state[query.coordinate_index]
                         assert coordinate_fit.candidate.evaluate(sample.state) == expected
                         assert alternative.evaluate(sample.state) == expected
+
+            nullity = len(coordinate_fit.nullspace_basis)
+            assert len(coordinate_fit.recovery_queries) == nullity
+            # The complete recovery plan separates every nonzero coefficient
+            # vector, not merely each basis vector independently.
+            from itertools import product
+            for coefficients in product(
+                range(document.prime), repeat=nullity
+            ):
+                if not any(coefficients):
+                    continue
+                assert any(
+                    query.predict(coefficients) != query.candidate_value
+                    for query in coordinate_fit.recovery_queries
+                )
 
 
 def test_underdetermined_fit_cannot_be_materialized_as_one_transition_law():

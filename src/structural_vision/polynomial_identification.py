@@ -113,6 +113,75 @@ class PolynomialDistinguishingQuery:
         }
 
 
+
+@dataclass(frozen=True, slots=True)
+class PolynomialRecoveryQuery:
+    """One input whose evaluations add an independent constraint on nullspace coefficients."""
+
+    action: str
+    coordinate_index: int
+    state: tuple[int, ...]
+    prime: int
+    candidate_value: int
+    nullspace_response: tuple[int, ...]
+    query_index: int
+
+    def __post_init__(self) -> None:
+        if type(self.action) is not str or not self.action.strip():
+            raise ValueError("query action must be a non-empty string")
+        for name in ("coordinate_index", "prime", "candidate_value", "query_index"):
+            value = getattr(self, name)
+            if type(value) is not int or value < 0:
+                raise ValueError(f"{name} must be a non-negative integer")
+        if self.prime < 2:
+            raise ValueError("query prime must be at least two")
+        state = tuple(self.state)
+        response = tuple(self.nullspace_response)
+        if not response:
+            raise ValueError("recovery query must evaluate at least one nullspace direction")
+        if any(type(value) is not int or not 0 <= value < self.prime for value in state):
+            raise ValueError("query state coordinates must be canonical prime-field residues")
+        if not 0 <= self.candidate_value < self.prime:
+            raise ValueError("candidate_value must be a canonical prime-field residue")
+        if any(type(value) is not int or not 0 <= value < self.prime for value in response):
+            raise ValueError("nullspace_response values must be canonical prime-field residues")
+        if not any(response):
+            raise ValueError("recovery query must constrain at least one nullspace direction")
+        object.__setattr__(self, "state", state)
+        object.__setattr__(self, "nullspace_response", response)
+
+    def predict(self, nullspace_coefficients: Sequence[int]) -> int:
+        """Predict this coordinate's output for one coefficient choice in the affine family."""
+        coefficients = tuple(nullspace_coefficients)
+        if len(coefficients) != len(self.nullspace_response):
+            raise ValueError("coefficient vector must match the nullspace dimension")
+        if any(
+            type(value) is not int or not 0 <= value < self.prime
+            for value in coefficients
+        ):
+            raise ValueError("nullspace coefficients must be canonical prime-field residues")
+        return (
+            self.candidate_value
+            + sum(
+                coefficient * response
+                for coefficient, response in zip(
+                    coefficients, self.nullspace_response
+                )
+            )
+        ) % self.prime
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "action": self.action,
+            "coordinate_index": self.coordinate_index,
+            "state": list(self.state),
+            "prime": self.prime,
+            "candidate_value": self.candidate_value,
+            "nullspace_response": list(self.nullspace_response),
+            "query_index": self.query_index,
+        }
+
+
 @dataclass(frozen=True, slots=True)
 class PolynomialCoordinateFit:
     """One coordinate's exact affine solution space in coefficient form."""
@@ -122,6 +191,7 @@ class PolynomialCoordinateFit:
     monomial_count: int
     nullspace_basis: tuple[Polynomial, ...]
     distinguishing_queries: tuple[PolynomialDistinguishingQuery, ...]
+    recovery_queries: tuple[PolynomialRecoveryQuery, ...]
 
     @property
     def unique(self) -> bool:
@@ -139,6 +209,10 @@ class PolynomialCoordinateFit:
             "distinguishing_queries": [
                 item.to_dict() for item in self.distinguishing_queries
             ],
+            "recovery_queries": [
+                item.to_dict() for item in self.recovery_queries
+            ],
+            "recovery_query_count": len(self.recovery_queries),
         }
 
 
@@ -168,12 +242,23 @@ class PolynomialActionIdentification:
             for query in fit.distinguishing_queries
         )
 
+    @property
+    def recovery_queries(self) -> tuple[PolynomialRecoveryQuery, ...]:
+        return tuple(
+            query
+            for fit in self.coordinates
+            for query in fit.recovery_queries
+        )
+
     def to_dict(self) -> dict[str, object]:
         return {
             "action_name": self.action_name,
             "unique": self.unique,
             "candidate_coordinates": [
                 fit.to_dict() for fit in self.coordinates
+            ],
+            "recovery_queries": [
+                query.to_dict() for query in self.recovery_queries
             ],
         }
 
@@ -318,6 +403,81 @@ def _nullspace(
             vector[pivot] = field.neg(reduced[row_index][free])
         basis.append(tuple(vector))
     return tuple(basis)
+
+
+def _recovery_query_basis(
+    action_name: str,
+    coordinate_index: int,
+    candidate: Polynomial,
+    nullspace_basis: tuple[Polynomial, ...],
+    *,
+    work: _IdentificationWork,
+) -> tuple[PolynomialRecoveryQuery, ...]:
+    """Construct a full-rank evaluation basis for the remaining coefficient ambiguity.
+
+    If the current query-response matrix has a nonzero coefficient nullspace,
+    combine its basis directions into one nonzero polynomial and find a state
+    where that polynomial evaluates nonzero. The new response row is therefore
+    independent of every previous row. Repeating this gives exactly one query
+    per remaining coefficient degree of freedom without enumerating GF(p)^n.
+    """
+    nullity = len(nullspace_basis)
+    if nullity == 0:
+        return ()
+    prime = candidate.prime
+    field = PrimeField(prime)
+    response_rows: list[tuple[int, ...]] = []
+    queries: list[PolynomialRecoveryQuery] = []
+
+    while len(queries) < nullity:
+        work.charge(max(1, len(response_rows) * nullity * nullity))
+        unresolved = _nullspace(
+            tuple(response_rows),
+            ncols=nullity,
+            field=field,
+        )
+        if not unresolved:
+            raise RuntimeError("recovery query basis closed before reaching nullspace dimension")
+        combination = unresolved[0]
+        separating_polynomial = Polynomial.zero(
+            candidate.prime,
+            candidate.state_dimension,
+        )
+        for coefficient, direction in zip(combination, nullspace_basis):
+            if coefficient:
+                separating_polynomial = separating_polynomial.add(
+                    direction.scale(coefficient)
+                )
+        if separating_polynomial.is_zero:
+            raise RuntimeError("nonzero nullspace combination produced the zero polynomial")
+
+        state = _find_nonzero_input(separating_polynomial, work=work)
+        response = tuple(
+            direction.evaluate(state) for direction in nullspace_basis
+        )
+        separation = sum(
+            coefficient * value
+            for coefficient, value in zip(combination, response)
+        ) % prime
+        if not separation:
+            raise RuntimeError("new recovery query failed to separate an unresolved coefficient direction")
+
+        queries.append(
+            PolynomialRecoveryQuery(
+                action=action_name,
+                coordinate_index=coordinate_index,
+                state=state,
+                prime=prime,
+                candidate_value=candidate.evaluate(state),
+                nullspace_response=response,
+                query_index=len(queries),
+            )
+        )
+        response_rows.append(response)
+
+    if _nullspace(tuple(response_rows), ncols=nullity, field=field):
+        raise RuntimeError("recovery query responses do not span the nullspace dual")
+    return tuple(queries)
 
 
 def _solve_particular(
@@ -502,6 +662,13 @@ def identify_polynomial_actions(
                         nullspace_index=null_index,
                     )
                 )
+            recovery_queries = _recovery_query_basis(
+                action_name,
+                coordinate_index,
+                candidate,
+                null_polynomials,
+                work=work,
+            )
             coordinate_fits.append(
                 PolynomialCoordinateFit(
                     candidate=candidate,
@@ -509,6 +676,7 @@ def identify_polynomial_actions(
                     monomial_count=len(monomials),
                     nullspace_basis=null_polynomials,
                     distinguishing_queries=tuple(queries),
+                    recovery_queries=recovery_queries,
                 )
             )
         fits_by_action.append(
@@ -566,6 +734,14 @@ class PolynomialIdentificationResult:
             for query in action.distinguishing_queries
         )
 
+    @property
+    def recovery_queries(self) -> tuple[PolynomialRecoveryQuery, ...]:
+        return tuple(
+            query
+            for action in self.action_fits
+            for query in action.recovery_queries
+        )
+
     def verify(
         self,
         samples: Sequence[PolynomialTransitionSample],
@@ -607,6 +783,10 @@ class PolynomialIdentificationResult:
             "distinguishing_queries": [
                 query.to_dict() for query in self.distinguishing_queries
             ],
+            "recovery_queries": [
+                query.to_dict() for query in self.recovery_queries
+            ],
+            "recovery_query_count": len(self.recovery_queries),
             "work_units": self.work_units,
             "witness_search_units": self.witness_search_units,
             "limits": self.limits.to_dict(),
@@ -624,6 +804,7 @@ __all__ = [
     "PolynomialIdentificationRefused",
     "PolynomialIdentificationResult",
     "PolynomialIdentificationStatus",
+    "PolynomialRecoveryQuery",
     "PolynomialTransitionSample",
     "identify_polynomial_actions",
 ]
