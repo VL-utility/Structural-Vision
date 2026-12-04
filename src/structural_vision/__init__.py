@@ -142,6 +142,20 @@ from .polynomial_insight_engine import (
     PolynomialInsightResidualMode,
     PolynomialInsightStep,
 )
+from .polynomial_insight_ground import (
+    PolynomialInsightGroundRefused,
+    PolynomialAcquisitionInsightGroundResult,
+    bind_polynomial_acquisition_insights,
+)
+from .polynomial_hypothesis_expansion import (
+    POLYNOMIAL_HYPOTHESIS_EXPANSION_SCHEMA,
+    PolynomialHypothesisExpansionRefused,
+    PolynomialDegreeExpansionDirection,
+    PolynomialActionDegreeExpansion,
+    PolynomialHypothesisExpansionReport,
+    PolynomialHypothesisExpansionGroundResult,
+    PolynomialHypothesisExpansionEngine,
+)
 from .polynomial_acquisition_ground import (
     PolynomialAcquisitionPlanRefused,
     PolynomialAcquisitionPlanResult,
@@ -577,6 +591,16 @@ __all__ = [
     "LinearAcquisitionRedundancy",
     "LinearAcquisitionStep",
     "LinearActionAcquisitionInsight",
+    "PolynomialInsightGroundRefused",
+    "PolynomialAcquisitionInsightGroundResult",
+    "bind_polynomial_acquisition_insights",
+    "POLYNOMIAL_HYPOTHESIS_EXPANSION_SCHEMA",
+    "PolynomialHypothesisExpansionRefused",
+    "PolynomialDegreeExpansionDirection",
+    "PolynomialActionDegreeExpansion",
+    "PolynomialHypothesisExpansionReport",
+    "PolynomialHypothesisExpansionGroundResult",
+    "PolynomialHypothesisExpansionEngine",
     "PolynomialAcquisitionPlanRefused",
     "PolynomialAcquisitionPlanResult",
     "POLYNOMIAL_ACQUISITION_RECONCILIATION_SCHEMA",

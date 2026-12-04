@@ -8,3 +8,4 @@ import VLObserver.AffineObserver
 import VLObserver.AffineObstruction
 import VLObserver.PolynomialKoopman
 import VLObserver.PolynomialAcquisition
+import VLObserver.WeightedMatroidGreedy

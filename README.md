@@ -190,6 +190,14 @@ Run the full-carrier example with:
 python examples/polynomial_insight_engine.py
 ```
 
+The insight report can be bound to its trace SourceRef and parent identification
+receipt with `PolynomialTraceIdentificationResult.discover_acquisition_insights`.
+`PolynomialHypothesisExpansionEngine` then advances the declared total-degree
+bound by one, computes the new nullspace quotient directions, and proposes
+states that distinguish them. See [weighted greedy, source-bound insights, and
+hypothesis expansion](docs/polynomial-hypothesis-expansion.md). No acquisition
+is executed by either engine.
+
 ## Source-grounded polynomial trace identification
 
 Observed transition traces can now be bound to a finite-field polynomial
