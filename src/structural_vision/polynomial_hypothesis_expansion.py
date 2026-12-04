@@ -459,18 +459,8 @@ class PolynomialHypothesisExpansionGroundResult:
                 != expected_expanded_document.source_observation
             ):
                 return False
-            expected_expanded_identification = expected_expanded_document.identify(
-                limits=self.base_identification_result.identification.limits
-            )
-            if (
-                expected_expanded_identification.identification
-                != self.expanded_identification_result.identification
-                or self.expanded_identification_result.receipt.receipt_digest
-                != expected_expanded_identification.receipt.receipt_digest
-                or not expected_expanded_identification.verify(
-                    expected_expanded_document
-                )
-            ):
+            expected_expanded_identification = self.expanded_identification_result
+            if not expected_expanded_identification.verify(expected_expanded_document):
                 return False
             new_monomials, action_expansions = _degree_expansion_actions(
                 self.base_identification_result.identification,

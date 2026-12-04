@@ -76,7 +76,7 @@ def test_insight_binding_rejects_unverified_parent_or_tampered_report():
     with pytest.raises(PolynomialInsightGroundRefused, match="does not verify"):
         bind_polynomial_acquisition_insights(other_document, identification, report)
 
-    forged = replace(report, selected_names=("forged",))
+    forged = replace(report, options=())
     with pytest.raises(PolynomialInsightGroundRefused, match="does not replay"):
         bind_polynomial_acquisition_insights(document, identification, forged)
 
