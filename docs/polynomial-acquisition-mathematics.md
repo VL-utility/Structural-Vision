@@ -109,3 +109,7 @@ certificate boundary without changing the identifiability theorem.
 The theorem says nothing about whether caller-supplied successor vectors
 were genuinely measured by physical hardware. That is the separate evidence
 and provenance boundary of the observation-reconciliation layer.
+
+## Active experiment discovery
+
+The scalable weighted acquisition and full-carrier polynomial insight engines are documented in [polynomial-insight-engine.md](polynomial-insight-engine.md). They build on the response-matrix and pivot-decoder results above, expose the unresolved polynomial modes at each step, and use exact weighted linear-matroid greedy selection over the declared candidate set.

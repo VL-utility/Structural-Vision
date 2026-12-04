@@ -177,6 +177,19 @@ and run:
 python examples/polynomial_shared_acquisition.py
 ```
 
+The reusable [polynomial insight engine](docs/polynomial-insight-engine.md)
+extends this search to every state in a bounded finite carrier. It uses an
+exact weighted linear-matroid greedy algorithm (rather than subset
+enumeration), explains each selected query through the polynomial ambiguity
+modes it separates, and reports any modes still unresolved for a restricted
+candidate set. Its optimality scope is the complete enumerated carrier or the
+explicit caller-supplied candidates; it does not itself execute acquisitions.
+Run the full-carrier example with:
+
+```bash
+python examples/polynomial_insight_engine.py
+```
+
 ## Source-grounded polynomial trace identification
 
 Observed transition traces can now be bound to a finite-field polynomial
