@@ -156,6 +156,14 @@ from .polynomial_hypothesis_expansion import (
     PolynomialHypothesisExpansionGroundResult,
     PolynomialHypothesisExpansionEngine,
 )
+from .polynomial_hypothesis_frontier import (
+    POLYNOMIAL_HYPOTHESIS_FRONTIER_SCHEMA,
+    PolynomialHypothesisFrontierRefused,
+    PolynomialHypothesisFrontierStep,
+    PolynomialHypothesisFrontierReport,
+    PolynomialHypothesisFrontierGroundResult,
+    PolynomialHypothesisFrontierEngine,
+)
 from .polynomial_acquisition_ground import (
     PolynomialAcquisitionPlanRefused,
     PolynomialAcquisitionPlanResult,
@@ -601,6 +609,12 @@ __all__ = [
     "PolynomialHypothesisExpansionReport",
     "PolynomialHypothesisExpansionGroundResult",
     "PolynomialHypothesisExpansionEngine",
+    "POLYNOMIAL_HYPOTHESIS_FRONTIER_SCHEMA",
+    "PolynomialHypothesisFrontierRefused",
+    "PolynomialHypothesisFrontierStep",
+    "PolynomialHypothesisFrontierReport",
+    "PolynomialHypothesisFrontierGroundResult",
+    "PolynomialHypothesisFrontierEngine",
     "PolynomialAcquisitionPlanRefused",
     "PolynomialAcquisitionPlanResult",
     "POLYNOMIAL_ACQUISITION_RECONCILIATION_SCHEMA",

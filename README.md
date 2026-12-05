@@ -198,6 +198,14 @@ states that distinguish them. See [weighted greedy, source-bound insights, and
 hypothesis expansion](docs/polynomial-hypothesis-expansion.md). No acquisition
 is executed by either engine.
 
+PolynomialHypothesisFrontierEngine iterates the adjacent-degree comparison
+through the maximum reduced-polynomial degree (or a declared step budget). It
+retains each nested source-bound expansion and acquisition-insight receipt,
+aggregates resource use, and reports whether the entire reduced hypothesis
+frontier was traversed. A completed frontier can still be epistemically
+indeterminate when the final degree class contains nonzero nullspace directions;
+no proposed query is silently treated as an acquired measurement.
+
 ## Source-grounded polynomial trace identification
 
 Observed transition traces can now be bound to a finite-field polynomial
