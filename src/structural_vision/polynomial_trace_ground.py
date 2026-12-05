@@ -635,6 +635,16 @@ class PolynomialTraceIdentificationResult:
         engine = kwargs.pop("engine", None) or PolynomialHypothesisExpansionEngine()
         return engine.analyze(document, self, options, **kwargs)
 
+    def expand_hypothesis_frontier(
+        self,
+        document: PolynomialTraceGroundDocument,
+        options=None,
+        **kwargs: Any,
+    ):
+        """Traverse adjacent degree classes through the maximum reduced degree."""
+        from .polynomial_hypothesis_frontier import PolynomialHypothesisFrontierEngine
+        engine = kwargs.pop("engine", None) or PolynomialHypothesisFrontierEngine()
+        return engine.analyze(document, self, options, **kwargs)
     def build_candidate_ground(
         self,
         document: PolynomialTraceGroundDocument,
