@@ -60,13 +60,19 @@ theorem outsideRowSpan_iff_nonzeroKernelPairing
   classical
   constructor
   · intro outside
-    by_contra noWitness
-    apply outside
-    apply (duality.annihilatorExact rows candidate).2
-    intro mode modeInKernel
-    by_contra nonzero
-    apply noWitness
-    exact ⟨mode, modeInKernel, nonzero⟩
+    by_cases hasWitness :
+        ∃ mode,
+          duality.modeInRightKernel rows mode ∧
+          duality.pairing candidate mode ≠ duality.zero
+    · exact hasWitness
+    · exfalso
+      apply outside
+      apply (duality.annihilatorExact rows candidate).2
+      intro mode modeInKernel
+      by_cases pairingIsZero :
+          duality.pairing candidate mode = duality.zero
+      · exact pairingIsZero
+      · exact False.elim (hasWitness ⟨mode, modeInKernel, pairingIsZero⟩)
   · rintro ⟨mode, modeInKernel, nonzeroPairing⟩ inSpan
     have zeroPairing :=
       (duality.annihilatorExact rows candidate).1 inSpan mode modeInKernel
@@ -153,6 +159,14 @@ namespace PivotedKernelCoordinates
 
 variable {Scalar : Type u} {Dimension : Nat}
 
+/-- The updated kernel is the subtype of coefficient vectors whose
+candidate-row response is zero.
+-/
+abbrev UpdatedKernel
+    (certificate : PivotedKernelCoordinates Scalar Dimension) :=
+  {coefficients : Fin (Dimension + 1) → Scalar //
+    certificate.measure coefficients = certificate.zero}
+
 /-- Drop the pivot coordinate from a coefficient vector. -/
 def dropPivot
     (certificate : PivotedKernelCoordinates Scalar Dimension)
@@ -166,8 +180,7 @@ response vanish.
 def solveKernelVector
     (certificate : PivotedKernelCoordinates Scalar Dimension)
     (free : Fin Dimension → Scalar) :
-    {coefficients : Fin (Dimension + 1) → Scalar //
-      certificate.measure coefficients = certificate.zero} :=
+    certificate.UpdatedKernel :=
   ⟨Fin.cases (certificate.solvePivot free) free,
     certificate.solvePivot_correct free⟩
 
@@ -187,13 +200,11 @@ by solving its pivot coordinate from the remaining free coordinates.
 -/
 theorem dropPivot_solveKernelVector
     (certificate : PivotedKernelCoordinates Scalar Dimension)
-    (kernelVector :
-      {coefficients : Fin (Dimension + 1) → Scalar //
-        certificate.measure coefficients = certificate.zero}) :
+    (kernelVector : certificate.UpdatedKernel) :
     certificate.solveKernelVector
       (certificate.dropPivot kernelVector.val) = kernelVector := by
   apply Subtype.ext
-  exact certificate.kernelDecompose kernelVector.val kernelVector.property
+  exact (certificate.kernelDecompose kernelVector.val kernelVector.property).symm
 
 /-- The nullspace after one independent response is parameterized by exactly
 Dimension free scalar coordinates instead of Dimension + 1. This is the
@@ -201,16 +212,10 @@ coordinate-level rank-one kernel reduction used by the greedy engine.
 -/
 theorem updatedKernel_equivalent_to_one_fewer_coordinates
     (certificate : PivotedKernelCoordinates Scalar Dimension) :
-    (∃ encode :
-        {coefficients : Fin (Dimension + 1) → Scalar //
-          certificate.measure coefficients = certificate.zero} →
-          (Fin Dimension → Scalar),
-      ∃ decode :
-        (Fin Dimension → Scalar) →
-          {coefficients : Fin (Dimension + 1) → Scalar //
-            certificate.measure coefficients = certificate.zero},
-      (∀ kernelVector, decode (encode kernelVector) = kernelVector) ∧
-      (∀ free, encode (decode free) = free) := by
+    ∃ encode : certificate.UpdatedKernel → (Fin Dimension → Scalar),
+      ∃ decode : (Fin Dimension → Scalar) → certificate.UpdatedKernel,
+        (∀ kernelVector, decode (encode kernelVector) = kernelVector) ∧
+        (∀ free, encode (decode free) = free) := by
   exact ⟨certificate.dropPivot, certificate.solveKernelVector,
     certificate.dropPivot_solveKernelVector,
     certificate.solveKernelVector_dropPivot⟩
