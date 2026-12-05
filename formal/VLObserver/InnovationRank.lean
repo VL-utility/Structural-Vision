@@ -216,7 +216,9 @@ theorem updatedKernel_equivalent_to_one_fewer_coordinates
       ∃ decode : (Fin Dimension → Scalar) → certificate.UpdatedKernel,
         (∀ kernelVector, decode (encode kernelVector) = kernelVector) ∧
         (∀ free, encode (decode free) = free) := by
-  exact ⟨certificate.dropPivot, certificate.solveKernelVector,
+  exact ⟨
+    (fun kernelVector => certificate.dropPivot kernelVector.val),
+    certificate.solveKernelVector,
     certificate.dropPivot_solveKernelVector,
     certificate.solveKernelVector_dropPivot⟩
 
