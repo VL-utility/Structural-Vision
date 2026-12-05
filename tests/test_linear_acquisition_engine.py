@@ -1,11 +1,12 @@
 from dataclasses import replace
 from fractions import Fraction
-from itertools import combinations
+from itertools import combinations, product
 
 from structural_vision.affine_observer import PrimeField, _rref
 from structural_vision.linear_acquisition_engine import (
     LinearAcquisitionCandidate,
     LinearAcquisitionEngine,
+    _right_nullspace,
 )
 
 
@@ -90,3 +91,31 @@ def test_engine_rejects_noncanonical_and_ill_typed_candidates():
         assert "canonical" in str(error)
     else:
         raise AssertionError("noncanonical response residue was accepted")
+
+
+def test_innovation_profile_nonzero_iff_rref_rank_increases_exhaustively():
+    """Exhaust small GF(p) row families against the production RREF routine."""
+    for prime, dimension in ((2, 3), (3, 2)):
+        field = PrimeField(prime)
+        all_rows = tuple(product(range(prime), repeat=dimension))
+        row_families = (
+            family
+            for size in range(dimension + 1)
+            for family in combinations(all_rows, size)
+        )
+        for rows in row_families:
+            rank_before = _rank(rows, prime, dimension)
+            kernel_basis = _right_nullspace(
+                rows, ncols=dimension, field=field
+            )
+            for candidate in all_rows:
+                profile = tuple(
+                    sum(left * right for left, right in zip(candidate, mode))
+                    % prime
+                    for mode in kernel_basis
+                )
+                rank_after = _rank(
+                    rows + (candidate,), prime, dimension
+                )
+                assert any(profile) == (rank_after == rank_before + 1)
+                assert rank_after in (rank_before, rank_before + 1)
