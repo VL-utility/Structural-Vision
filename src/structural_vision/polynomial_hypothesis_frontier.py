@@ -212,7 +212,7 @@ def _frontier_witnesses(
     terminal_identification: PolynomialTraceIdentificationResult,
     report: PolynomialHypothesisFrontierReport,
 ) -> tuple[str, ...]:
-    return (
+    values = (
         base_identification.receipt.receipt_digest,
         *(step.expansion_receipt_digest for step in report.steps),
         *(step.insight_receipt_digest for step in report.steps),
@@ -222,6 +222,9 @@ def _frontier_witnesses(
             report.to_dict(),
         ),
     )
+    # The empty frontier has the same base and terminal identification receipt.
+    # Preserve witness order while satisfying the receipt's uniqueness contract.
+    return tuple(dict.fromkeys(values))
 
 
 def _terminal_nullity(
