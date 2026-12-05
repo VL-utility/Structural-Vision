@@ -9,3 +9,4 @@ import VLObserver.AffineObstruction
 import VLObserver.PolynomialKoopman
 import VLObserver.PolynomialAcquisition
 import VLObserver.WeightedMatroidGreedy
+import VLObserver.InnovationRank

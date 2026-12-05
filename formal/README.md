@@ -16,6 +16,13 @@ The affine dual-obstruction contract is in `VLObserver/AffineObstruction.lean`. 
 
 The polynomial Koopman contract is in VLObserver/PolynomialKoopman.lean. It proves that precomposition by an arbitrary source action preserves pointwise addition and scalar multiplication of observables; no linearity of the underlying state transition is assumed. Its realization alias reuses the general residual-coordinate theorem to state all-word feature evolution. The concrete reduced-polynomial prime-field basis and action matrices are constructed and replay-checked in Python.
 
+## Polynomial response innovation and rank growth
+
+`VLObserver/InnovationRank.lean` separates the response-row innovation criterion into explicit mathematical layers. `ResponseRowSpaceDuality.outsideRowSpan_iff_nonzeroKernelPairing` states that a candidate row is outside the current row span exactly when it pairs nontrivially with some current right-kernel mode. `ResponseRowRankModel.rankInsert_iff_nonzeroKernelPairing` composes that duality with the rank-one insertion law.
+
+`PivotedKernelCoordinates` then records a nonzero pivot profile entry and the exact elimination/reconstruction laws for that pivot. The kernel after adding the response is proved bijective with the assignments to the remaining free coordinates; the accompanying rank-nullity theorem shows that a one-coordinate kernel reduction raises rank by exactly one.
+
+Important proof boundary: the duality law, rank insertion law, and pivot solve/reconstruction laws are explicit certificate fields. The module proves their consequences without external algebra dependencies, but does not yet derive those fields from the concrete finite-field RREF implementation. The Python acquisition tests independently exercise the innovation/rank equivalence on exhaustive small-field matrix families. The next formal refinement is the verified RREF-to-certificate construction.
 ## Build
 
 The project is pinned to Lean 4.36.0:
